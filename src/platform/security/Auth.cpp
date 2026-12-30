@@ -110,10 +110,6 @@ std::optional<AuthPrincipal> Authenticator::verify_jwt(const std::string& token,
     if (claims.contains(config_.jwt_scopes_claim)) {
         p.scopes = extract_string_array(claims[config_.jwt_scopes_claim]);
     }
-    // Optional — most tokens have no "org" claim at all and that is fine
-    // (see the field comment on AuthPrincipal::org); verify_jwt never
-    // requires it, so pre-orgs tokens keep working unchanged.
-    p.org = claims.value("org", "");
     // All claim reads above are done — safe to steal the parsed JSON
     // instead of deep-copying it into the principal.
     p.raw_claims = std::move(*claims_opt);

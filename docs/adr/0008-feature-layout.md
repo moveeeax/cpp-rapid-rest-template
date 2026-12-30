@@ -47,7 +47,7 @@ Directories of one layer must not include each other in a ring, and
 
 - A module's switch lives in the module (`modules/<name>/Enabled.hpp`), not in
   a shared header.
-- A new CRUD resource is a new module (`scripts/new-resource.sh`).
+- A new CRUD resource is a new module.
 - `docs/module-deps.txt` is gone: the rules replace the list.
 - Every file moved. A fork cannot take this through `scripts/sync-upstream.sh`
   as a patch; it has to move its own files the same way. This is a major version.

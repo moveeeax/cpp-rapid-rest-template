@@ -12,17 +12,15 @@ question instead of grepping the tree.
 | [`../CONTRIBUTING.md`](../CONTRIBUTING.md) | Pre-commit setup, dev workflow, commit-message convention, release flow |
 | [`../SECURITY.md`](../SECURITY.md) | Disclosure policy + production-hardening checklist |
 | [`../CHANGELOG.md`](../CHANGELOG.md) | Versioned change log (semver; authored via `changelog.d/` fragments — parallel-safe, see [`../changelog.d/README.md`](../changelog.d/README.md) — or directly under `## [Unreleased]`) |
-| [`../REMOVING-THE-DEMO.md`](../REMOVING-THE-DEMO.md) | What's reference-only (flask-base) vs the real app, and how to strip it (`init-project.sh --no-demo` / `--minimal`, `remove-content-module.sh`) |
 
 ## Worked examples & deep-dives
 
 | File | What's there |
 |---|---|
 | [`EXAMPLES.md`](EXAMPLES.md) | End-to-end CRUD walkthrough for adding your own resource: migration → DTO → repository → controller → tests |
-| [`CONVENTIONS.md`](CONVENTIONS.md) | Canonical "add a domain entity" checklist (what `new-resource.sh` follows) + what NOT to abstract |
+| [`CONVENTIONS.md`](CONVENTIONS.md) | Canonical "add a domain entity" checklist + what NOT to abstract |
 | [`CONFIG.md`](CONFIG.md) | Single table mapping every JSON key ↔ env var ↔ default |
 | [`TESTING.md`](TESTING.md) | Test buckets (unit/integration/api/e2e), day-to-day loops incl. the `.devcontainer` zero-setup inner loop, coverage, nightly libFuzzer targets (`tests/fuzz/`), the disabled-race note |
-| [`ORGS.md`](ORGS.md) | Multi-tenancy starter kit (`scripts/add-orgs.sh`): two role layers, fail-closed org context, claim/switch semantics, deny-by-default matrix |
 | [`UPSTREAM.md`](UPSTREAM.md) | Fork↔template sync: `scripts/sync-upstream.sh` (three-way tarball patching for degit forks, `.template-version` stamp), git merge for full-history forks, the backport-candidate discipline for giving generic fixes back |
 | [`BENCHMARKS.md`](BENCHMARKS.md) | How to measure latency/throughput/footprint (`make bench` + presets) + a results template |
 | [`PATTERNS-FROM-FLASK-BASE.md`](PATTERNS-FROM-FLASK-BASE.md) | Authoritative list of patterns lifted from flask-base (file-level mapping included) |
@@ -60,7 +58,6 @@ question instead of grepping the tree.
 | File | What's there |
 |---|---|
 | [`../migrations/README.md`](../migrations/README.md) | Migration conventions, NNN_*.sql naming, runner behaviour, seed flow |
-| [`../scripts/new-migration.sh`](../scripts/new-migration.sh) | Generate the next numbered migration (NO BEGIN/COMMIT — the runner wraps each file in one advisory-locked transaction) |
 
 ## Build & test
 
@@ -91,15 +88,6 @@ question instead of grepping the tree.
 
 | Script | Purpose |
 |---|---|
-| `init-project.sh` | One-shot rename of template identity (project name, registry, helm charts); `--no-demo` / `--minimal` strip demo weight, `--with-orgs` chains `add-orgs.sh` |
-| `remove-content-module.sh` | ONE-SHOT removal of the content module (posts/uploads/sitemap) with all sync gates kept green — see REMOVING-THE-DEMO.md |
-| `new-resource.sh` | Scaffold a FULL CRUD resource (domain + repository + controller + registry + openapi + test) per docs/CONVENTIONS.md; `--owned` per-user, `--org-scoped` per-tenant |
-| `add-orgs.sh` | ONE-SHOT installer of the multi-tenancy starter kit (src/core/users/tenancy/, org guards, orgs API, migration, tests) — see docs/ORGS.md |
-| `new-endpoint.sh` | Scaffold a single controller + registry row + optional test + optional OpenAPI patch |
-| `new-job.sh` | Scaffold a background-job handler that self-registers with the dispatcher (one `#include` to wire into the worker) |
-| `new-module.sh` | Scaffold a feature-module master switch (config flag + `Core::<name>_enabled()` + compose/helm/docs wiring), following the content module's on/off pattern |
-| `new-migration.sh` | Generate the next `NNN_<slug>.sql` |
-| `new-react-page.sh` | Scaffold a frontend admin page (hook + query keys + route) |
 | `check-openapi-drift.sh` | Verify `Api::get_endpoints()` (src/app/Endpoints.hpp) ↔ `docs/openapi.yaml` (method, path) |
 | `check-routes-registered.sh` | Verify every controller ADD_METHOD_TO route is in `Api::get_endpoints()` (symmetric to the OpenAPI drift check) |
 | `check-test-buckets.sh` | Verify test suites sit in the right bucket — classified by DIRECTORY, fails on a suite-name clash across unit/integration |

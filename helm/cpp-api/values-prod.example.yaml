@@ -22,7 +22,7 @@
 replicaCount: 2
 
 image:
-  # init-project.sh rewrites this to <your-registry>/<your-project>.
+
   repository: your-registry/your-project
   # :latest needs `kubectl rollout restart` to pick up a new push; prefer
   # pinning an immutable :<sha> in real deployments.

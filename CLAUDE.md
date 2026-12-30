@@ -4,30 +4,13 @@ C++20 REST service template: Drogon + PostgreSQL + Redis, vcpkg/CMake,
 React SPA in `frontend/`, Helm charts in `helm/`. `docs/INDEX.md` is the
 map of all documentation; `docs/CONVENTIONS.md` is the pattern reference.
 
-## Prime directive: scaffold, don't hand-roll
+## Adding things
 
-- Full CRUD resource: `./scripts/new-resource.sh Name` — migration + DTO +
-  repository + controller + registry row + OpenAPI block + integration test.
-  `--owned` = per-user rows; `--org-scoped` = per-tenant rows (requires the
-  orgs kit below).
-- Multi-tenancy starter (one-shot, NOT a runtime flag): `./scripts/add-orgs.sh`
-  — installs src/core/users/tenancy/, org guards, orgs API + migration + tests
-  (docs/ORGS.md). Also available at bootstrap: `init-project.sh --with-orgs`.
-- Fork bootstrap: `./scripts/init-project.sh <name> [registry] [domain]` —
-  `--no-demo` strips reference material; `--minimal` additionally runs
-  `./scripts/remove-content-module.sh` (one-shot removal of the content
-  module — posts/uploads/sitemap — via `init-project:content:*` marker
-  blocks + pattern edits, gates stay green; REMOVING-THE-DEMO.md). When
-  cutting content-module code into a shared file, keep it inside those
-  markers. init-project's self-verification skips docs/superpowers/
-  (historical archives keep pre-rename tokens verbatim).
-- Single endpoint: `./scripts/new-endpoint.sh FooController Get /api/v1/foo
-  [--with-test] [--patch-openapi]`
-- Background job: `./scripts/new-job.sh <type>`
-- Feature module (config flag + `Core::<name>_enabled()` + compose/helm/docs
-  wiring): `./scripts/new-module.sh <name>`
-- Migration: `make new-migration SLUG=<slug>`
-- React page: `./scripts/new-react-page.sh`
+There are no code generators. Copy the closest existing feature
+(`src/modules/content/` is the worked CRUD example) and follow
+`docs/CONVENTIONS.md`; the gates below catch a missed registry.
+
+- Migration: `migrations/NNN_<slug>.sql`, the next free number, idempotent.
 - Changelog entry: drop a fragment `changelog.d/<topic>.<type>.md` (type ∈
   added|changed|fixed|removed|security; bullet text WITHOUT the leading
   `- `, format: `changelog.d/README.md`) — parallel-safe, two PRs never
@@ -47,9 +30,6 @@ map of all documentation; `docs/CONVENTIONS.md` is the pattern reference.
   `TEMPLATE_FORK=1` makes release.sh/check-version-sync leave the stamp to
   the sync script (docs/UPSTREAM.md).
 
-The generators encode the invariants below — their output passes the CI
-gates by construction. Hand-rolled versions usually don't.
-
 ## Invariants the CI gates enforce
 
 1. **Route triple-sync:** every `ADD_METHOD_TO` in a controller must also
@@ -63,7 +43,7 @@ gates by construction. Hand-rolled versions usually don't.
    `./scripts/gen-openapi-json.sh` and commit both, or the e2e test
    `OpenApiSpec.GenJsonIsFreshAndLoadable` fails on the stale hash stamp.
 2. **API versioning (ADR 0006):** business routes live under `/api/v1`;
-   `new-endpoint.sh` rejects unversioned paths. Probe routes (`/healthz`,
+   Probe routes (`/healthz`,
    `/ready`, `/health`, `/metrics`) stay unversioned.
 3. **Source layout (ADR 0003, amended 2026-08-22):** leaf utilities, domain
    structs and ALL template code stay header-only in `.hpp`; modules past
@@ -97,7 +77,7 @@ gates by construction. Hand-rolled versions usually don't.
    `src/app/main.cpp`, `src/app/worker_main.cpp`, `src/app/HealthController.hpp`
    and its own body file `src/app/Core.cpp`
    — for `Core::<module>_enabled()` / `Core::is_shutting_down()` include
-   the tiny `core/Modules.hpp`; `webhooks` never includes `email` (shared
+   the tiny `modules/<name>/Enabled.hpp` or `platform/lifecycle/Shutdown.hpp`; `webhooks` never includes `email` (shared
    curl bootstrap lives in `platform/utils/CurlInit.hpp`). `app/Api.hpp` is included
    only by binary entry points (app/main.cpp, tests/e2e) — tests include the
    specific controller header they exercise.
@@ -201,5 +181,5 @@ CI; the fork enables it per `docs/RENDER-GATE.md`.
 
 ## Self-maintenance
 
-When a PR adds or changes a CI gate, scaffolding script, or invariant,
+When a PR adds or changes a CI gate, script, or invariant,
 update this file in the same PR.

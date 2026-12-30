@@ -9,8 +9,8 @@ history. This page is the contract that prevents both.
 
 | Strategy | How you got the code | Pulling template fixes |
 |---|---|---|
-| **GitHub fork / full-history clone** | `git clone` of this repo, own remote | **First choice: plain git.** `git remote add upstream <template>` + `git fetch upstream` + `git merge upstream/master` (works best if you skipped `init-project.sh` or used minimal renames). `scripts/sync-upstream.sh` also works, if you prefer release-sized steps over merge commits. |
-| **degit / template-generate** (no shared history) | "Use this template", tarball import, or a squash import + `init-project.sh` | **`./scripts/sync-upstream.sh`** — merge is impossible without shared commits; the script syncs by release tarball instead (below). |
+| **GitHub fork / full-history clone** | `git clone` of this repo, own remote | **First choice: plain git.** `git remote add upstream <template>` + `git fetch upstream` + `git merge upstream/master` (works best with few renames). `scripts/sync-upstream.sh` also works, if you prefer release-sized steps over merge commits. |
+| **degit / template-generate** (no shared history) | "Use this template", tarball import, or a squash import | **`./scripts/sync-upstream.sh`** — merge is impossible without shared commits; the script syncs by release tarball instead (below). |
 
 Pushing fixes back is the same in both cases — see
 [the backport-candidate discipline](#pushing-back-the-backport-candidate-discipline).
@@ -27,8 +27,7 @@ Pushing fixes back is the same in both cases — see
 What it does, mechanically:
 
 1. **Base** = `.template-version` in your repo root — a one-line stamp of the
-   template release your fork last synced (written by `init-project.sh` at
-   fork creation, updated by every successful sync). Forks that predate the
+   template release your fork last synced (updated by every successful sync). Forks that predate the
    stamp pass `--base` once; the run writes the stamp for next time.
 2. **Target** = `--to`, or the template's latest GitHub release.
 3. Downloads both release **tarballs** (no git history needed), builds a
@@ -38,8 +37,7 @@ What it does, mechanically:
    and a fix you already cherry-picked merges to a clean no-op.
 4. Paths in **`.template-sync-ignore`** are never touched (created with
    defaults on the first run: `README.md`, `CHANGELOG.md`, `project.env`,
-   the stamp files, and the template-named chart directories that
-   `init-project.sh` renamed away). One shell glob per line; commit it,
+   the stamp files, and the template-named chart directories). One shell glob per line; commit it,
    extend it with everything your fork owns outright.
 5. Prints an applied / conflicted / skipped / failed verdict, stamps
    `.template-version` to the target, and exits 2 if anything needs a human.
@@ -49,13 +47,12 @@ Rules the script enforces / relies on:
 - **Clean tree required.** It refuses to run over uncommitted changes — a
   bad sync must stay revertible with `git checkout . && git reset`.
 - The template repo's location defaults to this template's GitHub repo and
-  survives `init-project.sh`'s rename pass; override with
+  is this repository; override with
   `TEMPLATE_REPO=<owner>/<name>` in the environment or `--repo`.
 - `.template-version` in a fork means "last template release synced" — it is
-  **not** your fork's own release version. `init-project.sh` writes
-  `TEMPLATE_FORK=1` into `project.env`, which makes the fork's inherited
-  `release.sh` / `check-version-sync.sh` leave the stamp alone. Pre-existing
-  forks adopting the script: add that line to your `project.env` yourself.
+  **not** your fork's own release version. Put `TEMPLATE_FORK=1`
+  into `project.env`: it makes the fork's inherited
+  `release.sh` / `check-version-sync.sh` leave the stamp alone.
 
 ## Pulling: what to watch when you merge template updates
 
@@ -101,7 +98,5 @@ KZ tax PDF" → yours.)
   is always honest.
 - Fixes land as focused PRs with downstream-fork commit references, so your
   conflict hunks are small.
-- Scaffolding (`new-*.sh`) and gates keep working on renamed forks —
-  `init-project.sh` owns the rename map and regenerates `Chart.lock`.
 - The image namespace in `release.yml` derives from `github.repository`, so
   a fork's releases publish under its own GHCR namespace with zero edits.

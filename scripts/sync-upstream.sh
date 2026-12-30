@@ -41,7 +41,7 @@ die() {
 }
 
 # The template's GitHub repo (owner/name). The default is assembled from
-# split string pieces ON PURPOSE: init-project.sh's rename pass rewrites the
+# split string pieces ON PURPOSE: a fork's search-and-replace rename rewrites the
 # joined owner and repo-name literals everywhere in the tree, and a fork whose
 # sync script has forgotten where the template lives cannot sync. Do not
 # "clean this up" into one literal.
@@ -146,7 +146,7 @@ IGNORE_FILE="$ROOT/.template-sync-ignore"
 if [[ ! -f "$IGNORE_FILE" ]]; then
     # The chart-directory entries are split string pieces for the same reason
     # as TEMPLATE_REPO above: they must name the TEMPLATE's paths (what the
-    # patch series touches), and init-project.sh's rename pass would rewrite
+    # patch series touches), and a fork's search-and-replace rename would rewrite
     # a joined literal into the fork's chart names — which no patch ever names.
     {
         echo "# Paths sync-upstream.sh never patches — the fork owns them by definition."

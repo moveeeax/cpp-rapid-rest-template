@@ -3,9 +3,7 @@
 Enterprise baseline for a C++20 REST service. Fork it, point it at your Postgres/Redis,
 and start writing endpoints instead of reinventing auth, rate limiting, tracing, and DLQs.
 
-<!-- Live badges point at the canonical repo. init-project.sh rebrands both the
-     project name AND the host (pass your domain as the 3rd arg) and then fails
-     if any template/author token survived — so a fork won't ship these links. -->
+<!-- Live badges point at the canonical repo; a fork replaces or drops them. -->
 [![CI](https://github.com/moveeeax/cpp-rapid-rest-template/actions/workflows/ci.yml/badge.svg)](https://github.com/moveeeax/cpp-rapid-rest-template/actions/workflows/ci.yml)
 [![benchmarks](https://img.shields.io/badge/benchmarks-trend-blue)](https://moveeeax.github.io/cpp-rapid-rest-template/dev/bench/)
 [![release](https://img.shields.io/github/v/release/moveeeax/cpp-rapid-rest-template)](https://github.com/moveeeax/cpp-rapid-rest-template/releases)
@@ -20,7 +18,6 @@ and start writing endpoints instead of reinventing auth, rate limiting, tracing,
 to be forked as a base for real services; breaking changes follow SemVer. Issues
 and PRs welcome (see [CONTRIBUTING.md](CONTRIBUTING.md)).
 
-<!-- init-project:live-demo:start (scripts/init-project.sh --no-demo strips this block) -->
 ## Live demo
 
 A throwaway public demo runs at **[app.demo.tarassov.me](https://app.demo.tarassov.me)** —
@@ -34,10 +31,9 @@ holds no real data and is reset periodically. Stood up with
 (`helm/cpp-env/values-demo.yaml`) on shared cluster infra (Postgres + Redis
 from a common namespace, isolated by role/database and `REDIS_DB`).
 
-<!-- init-project:live-demo:end -->
 ## Contents
 
-- [Live demo](#live-demo) <!-- init-project:live-demo:toc -->
+- [Live demo](#live-demo)
 - [Why this template](#why-this-template)
 - [What's in the box](#whats-in-the-box)
 - [Quick start](#quick-start)
@@ -221,13 +217,6 @@ make warm-cache    # optional: prime the vcpkg dependency layer (~30 min -> ~3)
 # .devcontainer/ from the CI-published builder image — prebuilt vcpkg world
 # included, `make test-local NAME='Foo*'` works out of the box (docs/TESTING.md)
 
-# Rename template identity (project name, image registry, helm charts, etc.)
-./scripts/init-project.sh my-service docker.io/myorg
-#   --no-demo    also strip the flask-base reference material + README demo block
-#   --minimal    --no-demo + remove the content module (posts/uploads/sitemap
-#                — the worked example); all sync gates stay green (REMOVING-THE-DEMO.md)
-#   --with-orgs  install the multi-tenancy starter kit after the rename (docs/ORGS.md)
-
 # Build + run Postgres + Redis + the API, wait for ready, hit /healthz
 make quickstart
 
@@ -274,31 +263,20 @@ To stop everything: `make down`. To wipe volumes too (DESTRUCTIVE, drops users):
 
 ### First day — walkthrough for a new project
 
-After `init-project.sh` you're on your own schema / business logic.
+**Make it yours.** Set `PROJECT_NAME` and `REGISTRY` in `project.env` and add
+`TEMPLATE_FORK=1` there. The template's own names are in `CMakeLists.txt`,
+`vcpkg.json`, `docker/` and `helm/`; `git grep -nE 'cpp[-_](api|rapid)'` lists
+them.
 
-**Fastest path — a whole CRUD resource in one shot:**
-`./scripts/new-resource.sh Product` (or `make new-resource ENTITY=Product`)
-generates the migration, domain DTO, repository (on `CrudBase`), admin-gated
-controller, route-registry row, OpenAPI block and an integration test —
-following [`docs/CONVENTIONS.md`](docs/CONVENTIONS.md). Then fill in your real
-columns. The finer-grained steps below are for adding pieces individually.
+**Add a resource** by copying the content module (`src/modules/content/`) and
+following [`docs/CONVENTIONS.md`](docs/CONVENTIONS.md):
 
-Typical order:
-
-1. **Add your first migration** — `make new-migration SLUG=<topic>` generates
-   the next `migrations/NNN_<topic>.sql` (the template already ships 000–006). See
-   [`migrations/README.md`](migrations/README.md) for naming and
-   [`docs/EXAMPLES.md`](docs/EXAMPLES.md) for a worked `users` example.
-2. **Generate a controller** — `./scripts/new-endpoint.sh FooController Get /api/v1/foo`
-   creates the stub, wires the include into `src/app/Api.hpp`, adds a row
-   to `Api::get_endpoints()` in `src/app/Endpoints.hpp`, and prints an
-   OpenAPI stub. Pass `--with-test` to
-   also emit `tests/api/test_<name>.cpp`, and `--patch-openapi` to insert
-   the path block into `docs/openapi.yaml` in place instead of just
-   printing it. (Or use `make new-endpoint NAME=… METHOD=… PATH_=… WITH_TEST=1 PATCH_OPENAPI=1`.)
-3. **Add a DTO + repository** for anything touching SQL — follow the
-   pattern in `docs/EXAMPLES.md` (domain struct with `from_row` + `to_json`,
-   a repository that owns every SQL string and raises typed exceptions).
+1. **Migration**: `migrations/NNN_<topic>.sql`, the next free number. See
+   [`migrations/README.md`](migrations/README.md).
+2. **Domain struct and repository** for anything touching SQL, as in
+   [`docs/EXAMPLES.md`](docs/EXAMPLES.md).
+3. **Controller**: include it in `src/app/Api.hpp`, add its routes to
+   `src/app/Endpoints.hpp` and `docs/openapi.yaml`.
 4. **`make dev`** — rebuilds and restarts just the app container (no full
    stack restart, Postgres volume stays put).
 5. **`make test`** — rebuilds the test image with the docker layer cache
@@ -308,10 +286,8 @@ Typical order:
    code edits do not land in it).
 6. **Verify migrations didn't drift** — `docker compose exec app ./cpp_api_template --verify-migrations` exits
    non-zero if anything is pending.
-7. **Background work** — `./scripts/new-job.sh reindex` (or
-   `make new-job TYPE=reindex`) scaffolds a self-registering job handler under
-   `src/modules/<type>/jobs/`; it prints the one `#include` to add to
-   `src/app/worker_main.cpp`. Submit work with `Jobs::submit("reindex", payload)`.
+7. **Background work**: register a handler in `src/app/BuiltinHandlers.cpp`
+   (or self-register with `Jobs::JobHandlerRegistrar`). Submit work with `Jobs::submit("reindex", payload)`.
 
 ### Run the full tests
 
@@ -520,12 +496,7 @@ tests/
 
 docker/          Dockerfile + docker-compose.yml + env presets
 helm/            Helm charts (cpp-api, cpp-worker, cpp-frontend + cpp-env umbrella), values documented
-scripts/         make-jwt.sh, smoke.sh, init-project.sh, bench.sh,
-                 new-resource.sh (full CRUD), new-endpoint.sh (single
-                 controller, --with-test / --patch-openapi), new-job.sh
-                 (job handler), new-module.sh (feature module),
-                 new-react-page.sh, new-migration.sh,
-                 check-openapi-drift.sh, lint-openapi.sh, env-check.sh
+scripts/         CI gates, release, bench and smoke helpers
 docs/            openapi.yaml, CONFIG.md, EXAMPLES.md, INDEX.md, adr/, Doxyfile
 ```
 
@@ -550,11 +521,6 @@ docs/            openapi.yaml, CONFIG.md, EXAMPLES.md, INDEX.md, adr/, Doxyfile
 | `make routes` / `make health` | Print endpoint table / hit health probes |
 | `make psql` / `make redis-cli` | Open a shell against the running stack |
 | `make migrate` / `make migrate-local` / `make migrate-status` / `make migrate-reset` | Run (Docker or native) / inspect / nuke-and-reapply migrations |
-| `make init NAME=… [REGISTRY=…]` | Rebrand the template for your fork via `scripts/init-project.sh` |
-| `make new-resource ENTITY=Product` | Scaffold a full CRUD resource via `scripts/new-resource.sh` |
-| `make new-endpoint NAME=… METHOD=… PATH_=… [WITH_TEST=1] [PATCH_OPENAPI=1]` | Scaffold a controller via `scripts/new-endpoint.sh` |
-| `make new-job TYPE=… [HANDLER=…]` | Scaffold a background-job handler via `scripts/new-job.sh` |
-| `make new-migration SLUG=…` | Generate the next `migrations/NNN_<slug>.sql` |
 | `make seed` | Apply optional `migrations/seeds/*.sql` fixtures |
 | `make logs` / `make logs-pretty` / `make logs-worker` | Tail logs (json-pretty via jq, worker variant) |
 | `make tail-trace TID=<id>` | Filter app logs by a specific trace id |

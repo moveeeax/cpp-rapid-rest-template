@@ -93,7 +93,7 @@ done
 # The one-line stamp scripts/sync-upstream.sh reads in a downstream fork as its
 # three-way patch base. In the TEMPLATE repo it must track the release version
 # so every release tarball self-identifies. In a FORK (project.env carries
-# TEMPLATE_FORK=1, written by init-project.sh) it means "last template release
+# TEMPLATE_FORK=1, set by the fork) it means "last template release
 # synced", diverges from the fork's own versions BY DESIGN, and is owned by
 # sync-upstream.sh — so the check is skipped there.
 tv_summary=""

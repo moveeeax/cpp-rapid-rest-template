@@ -1,6 +1,6 @@
 # ADR 0006 — API versioning: URL-path `/api/v1` with additive-only evolution
 
-Status: Accepted — 2026-06-26
+Status: Accepted — 2026-06-26 The scaffolder scripts it mentions were removed in 2026-12.
 
 ## Context
 

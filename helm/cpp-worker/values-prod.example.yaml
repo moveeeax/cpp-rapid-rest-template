@@ -20,7 +20,7 @@
 replicaCount: 2
 
 image:
-  repository: your-registry/your-project-worker   # init-project.sh rewrites this
+  repository: your-registry/your-project-worker
   tag: latest
   pullPolicy: Always
 

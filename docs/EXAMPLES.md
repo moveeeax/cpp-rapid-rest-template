@@ -14,8 +14,7 @@ read as the canonical pattern:
 All routes are registered in `src/app/Endpoints.hpp`.
 
 **`src/modules/content/data/PostRepository.hpp` + `src/modules/content/api/PostsController.hpp` are
-the canonical, real-world CRUD example** — a `new-resource.sh` scaffold grown
-into production code (CrudBase constants, `translate_sql`/`throw_on`, guards,
+the canonical, real-world CRUD example** — production code (CrudBase constants, `translate_sql`/`throw_on`, guards,
 `with_repo_errors`). `UserRepository` is the hand-written variant (it joins
 roles). Read those first. This doc is a *second*, self-contained walkthrough
 for adding **your own** new resource on top of what already ships, without
@@ -52,8 +51,8 @@ namespaces. Rename `Note` to whatever your resource is.
 
 ## 1. Migration
 
-`migrations/007_notes.sql` (run `scripts/new-migration.sh notes` to get the
-next-numbered skeleton — `000`–`006` are already taken by the shipped schema):
+`migrations/007_notes.sql` (take the next free
+number in your tree):
 
 ```sql
 -- pgcrypto (gen_random_uuid) is already enabled by migration 001, but
@@ -147,9 +146,8 @@ Notes:
 
 ## 3. Repository
 
-`src/modules/notes/data/NoteRepository.hpp`. This is the shape
-`./scripts/new-resource.sh Note` scaffolds (the shipped `PostRepository` is
-the grown-up version of it): extend `CrudBase`, declare four constants, and
+`src/modules/notes/data/NoteRepository.hpp`. The shipped
+`PostRepository` is the grown-up version of it: extend `CrudBase`, declare four constants, and
 hand-write only the bespoke writes. `CrudBase`
 (`src/platform/db/CrudBase.hpp`) supplies `find(id)` / `list(limit, offset)` /
 `count()` from those constants, so you don't re-implement the mechanical reads.
@@ -215,7 +213,7 @@ public:
 ```
 
 **Per-user (owner-scoped) resources.** If a `Note` belongs to a user, generate
-it with `./scripts/new-resource.sh Note --owned`. The migration gets an
+it as owned. The migration gets an
 `owner_id` FK, the repo declares `static constexpr const char* kOwnerColumn =
 "owner_id";` (which unlocks CrudBase's `find_owned(id, owner)` /
 `list_owned(owner, …)` / `count_owned(owner)`), and the controller gates with
@@ -271,8 +269,7 @@ using namespace drogon;
 class NotesController : public HttpController<NotesController> {
 public:
     METHOD_LIST_BEGIN
-    // Business routes live under /api/v1 (ADR 0006) — new-endpoint.sh rejects
-    // unversioned paths.
+    // Business routes live under /api/v1 (ADR 0006).
     ADD_METHOD_TO(NotesController::listNotes, "/api/v1/notes", Get);
     ADD_METHOD_TO(NotesController::createNote, "/api/v1/notes", Post);
     ADD_METHOD_TO(NotesController::getNoteById, "/api/v1/notes/{1}", Get);
@@ -372,8 +369,8 @@ handles tracing spans — handlers don't open their own.
 
 If your resource is a toggleable feature module (like the shipped content
 module), every handler opens with `if (!require_content_enabled(callback))
-return;` — see `PostsController` and `./scripts/new-module.sh` for the
-config-flag wiring.
+return;` — see `PostsController` and
+`modules/content/Enabled.hpp`.
 
 Two wiring steps the drift checker holds you to:
 

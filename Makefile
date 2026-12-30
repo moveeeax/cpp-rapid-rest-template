@@ -40,7 +40,7 @@ ENV     := --env-file docker/.env
         watch coverage \
         logs logs-pretty logs-worker tail-trace ps health routes doctor env-check prod-check \
         psql redis-cli redis-flush migrate migrate-local migrate-status migrate-reset seed \
-        new-endpoint new-migration ci-local helm-lint \
+        ci-local helm-lint \
         bench bench-all image push \
         fmt lint-format lint-format-fix lint tidy lint-openapi \
         smoke jwt dev-token clean clean-logs clean-docs clean-build dist-clean \
@@ -471,33 +471,6 @@ prod-check:        ## Validate production config + env semantics (auth on, fail-
 
 env-check:         ## Verify required env vars referenced in config/config.json are set
 	@./scripts/env-check.sh $(or $(CONFIG),config/config.json)
-
-new-endpoint:      ## Scaffold a controller: make new-endpoint NAME=Orders METHOD=Get PATH=/api/orders [WITH_TEST=1] [PATCH_OPENAPI=1]
-	@if [ -z "$(NAME)" ] || [ -z "$(METHOD)" ] || [ -z "$(PATH_)" ]; then \
-		echo "Usage: make new-endpoint NAME=OrdersController METHOD=Get PATH_=/api/orders [WITH_TEST=1] [PATCH_OPENAPI=1]"; \
-		echo "(uses PATH_ instead of PATH because Make's PATH is the shell PATH)"; \
-		exit 1; \
-	fi
-	./scripts/new-endpoint.sh \
-		$(if $(WITH_TEST),--with-test) \
-		$(if $(PATCH_OPENAPI),--patch-openapi) \
-		$(NAME) $(METHOD) $(PATH_)
-
-new-migration:     ## Generate the next migrations/NNN_<slug>.sql: make new-migration SLUG=add_users
-	@if [ -z "$(SLUG)" ]; then echo "Usage: make new-migration SLUG=<short_description>"; exit 1; fi
-	./scripts/new-migration.sh $(SLUG)
-
-new-resource:      ## Scaffold a full CRUD resource: make new-resource ENTITY=Product
-	@if [ -z "$(ENTITY)" ]; then echo "Usage: make new-resource ENTITY=Product   (singular PascalCase)"; exit 1; fi
-	./scripts/new-resource.sh $(ENTITY)
-
-new-job:           ## Scaffold a background-job handler: make new-job TYPE=reindex [HANDLER=ReindexJob]
-	@if [ -z "$(TYPE)" ]; then echo "Usage: make new-job TYPE=reindex [HANDLER=ReindexJob]"; exit 1; fi
-	./scripts/new-job.sh $(TYPE) $(HANDLER)
-
-init:              ## Rebrand the template for your fork: make init NAME=my-service [REGISTRY=docker.io/myorg]
-	@if [ -z "$(NAME)" ]; then echo "Usage: make init NAME=my-service [REGISTRY=docker.io/myorg]"; exit 1; fi
-	./scripts/init-project.sh $(NAME) $(REGISTRY)
 
 seed:              ## Apply optional seed fixtures from migrations/seeds/*.sql (idempotent at your risk)
 	@if ! ls migrations/seeds/*.sql >/dev/null 2>&1; then \

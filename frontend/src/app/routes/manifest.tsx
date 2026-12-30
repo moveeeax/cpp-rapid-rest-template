@@ -47,14 +47,12 @@ const AdminJobsPage = lazy(() =>
 const AdminAuditPage = lazy(() =>
   import('@/core/admin/pages/Audit').then((m) => ({ default: m.AdminAuditPage })),
 );
-// init-project:content:start
 const AdminPostsPage = lazy(() =>
   import('@/modules/content/pages/Posts').then((m) => ({ default: m.AdminPostsPage })),
 );
 const AdminMediaPage = lazy(() =>
   import('@/modules/content/pages/Media').then((m) => ({ default: m.AdminMediaPage })),
 );
-// init-project:content:end
 const AdminBillingPage = lazy(() =>
   import('@/modules/billing/pages/admin/Billing').then((m) => ({ default: m.AdminBillingPage })),
 );
@@ -66,8 +64,7 @@ const AdminBillingPage = lazy(() =>
  *
  * Keeping route ↔ nav in one array kills the drift where a page was
  * mounted but never linked (or linked but mounted under the wrong guard).
- * Add a page by appending one entry here; `scripts/new-react-page.sh`
- * automates the append.
+ * Add a page by appending one entry here.
  *
  * Guard semantics (mirror App.tsx's old layout-route groups 1:1):
  *   - 'public'    — no auth required.
@@ -168,10 +165,8 @@ export const routes: RouteEntry[] = [
     navLabel: 'Audit',
     navIcon: ScrollText,
   },
-  // init-project:content:start
   { path: '/admin/posts', element: <AdminPostsPage />, guard: 'admin' },
   { path: '/admin/media', element: <AdminMediaPage />, guard: 'admin' },
-  // init-project:content:end
   // No navLabel — tiles-only (the /admin dashboard tile is
   // the entry point, not the top nav).
   { path: '/admin/billing', element: <AdminBillingPage />, guard: 'admin' },
