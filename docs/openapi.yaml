@@ -943,6 +943,12 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/UserDetailResponse' }
+        '401':
+          description: Not authenticated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '400': { description: Validation failed }
         '403': { description: Not an admin }
         '409': { description: Email already registered }
