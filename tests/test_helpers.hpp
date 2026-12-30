@@ -21,6 +21,7 @@
 #include "platform/db/Database.hpp"
 #include "platform/db/Migrations.hpp"
 #include "platform/jobs/Jobs.hpp"
+#include "platform/lifecycle/Shutdown.hpp"
 #include "platform/messaging/Messaging.hpp"
 #include "platform/observability/Observability.hpp"
 #include "platform/security/Auth.hpp"

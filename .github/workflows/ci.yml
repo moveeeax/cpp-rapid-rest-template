@@ -145,20 +145,13 @@ jobs:
           fi
           clang-format --dry-run --Werror "${files[@]}"
 
-      - name: Shellcheck (scripts)
-        uses: ludeeus/action-shellcheck@00cae500b08a931fb5698e11e79bfbd38e612a38  # 2.0.0
-        with:
-          scandir: ./scripts
-          severity: warning
-
-      - name: Shellcheck (docker)
-        # docker/*.sh (Postgres replica setup) lives outside ./scripts. Second
-        # invocation keeps the scandir scoping (the action only accepts one
-        # scandir).
-        uses: ludeeus/action-shellcheck@00cae500b08a931fb5698e11e79bfbd38e612a38  # 2.0.0
-        with:
-          scandir: ./docker
-          severity: warning
+      # ludeeus/action-shellcheck downloads an x86_64 binary, which does not
+      # run on the arm64 runners: use the distribution package.
+      - name: Shellcheck (scripts, docker)
+        run: |
+          command -v shellcheck >/dev/null || { sudo apt-get update && sudo apt-get install -y shellcheck; }
+          shellcheck --version
+          find scripts docker -name '*.sh' -print0 | xargs -0 shellcheck --severity=warning
 
   secret-scan:
     runs-on: ubuntu-24.04-arm

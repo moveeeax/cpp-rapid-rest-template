@@ -13,8 +13,9 @@ import { ApiClientError } from '@/platform/lib/api/client';
 
 const { get } = vi.hoisted(() => ({ get: vi.fn() }));
 vi.mock('@/platform/lib/api/client', async () => {
-  const actual =
-    await vi.importActual<typeof import('@/platform/lib/api/client')>('@/platform/lib/api/client');
+  const actual = await vi.importActual<typeof import('@/platform/lib/api/client')>(
+    '@/platform/lib/api/client',
+  );
   return { ...actual, api: { GET: get } };
 });
 
