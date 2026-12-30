@@ -43,7 +43,7 @@ ENV     := --env-file docker/.env
         ci-local helm-lint \
         image push \
         fmt lint-format lint-format-fix lint tidy lint-openapi \
-        smoke jwt dev-token clean clean-logs clean-docs clean-build dist-clean \
+        clean clean-logs clean-docs clean-build dist-clean \
         help
 
 # ── Startup targets ──────────────────────────────────────────────
@@ -498,28 +498,6 @@ push:              ## Push Docker images to registry
 
 # ── Auth / smoke dev helpers ─────────────────────────────────────
 
-jwt:               ## Print a test HS256 JWT to stdout (SECRET=… ROLES=admin,viewer EXP=3600)
-	@./scripts/make-jwt.sh $(if $(SECRET),--secret $(SECRET)) \
-		$(if $(ROLES),--roles $(ROLES)) \
-		$(if $(SUB),--sub $(SUB)) \
-		$(if $(EXP),--exp $(EXP))
-
-dev-token:         ## Mint a JWT and stash it in .dev-token (gitignored). smoke.sh picks it up via TOKEN env.
-	@./scripts/make-jwt.sh $(if $(SECRET),--secret $(SECRET)) \
-		$(if $(ROLES),--roles $(ROLES)) \
-		$(if $(SUB),--sub $(SUB)) \
-		$(if $(EXP),--exp $(EXP)) \
-		> .dev-token
-	@chmod 600 .dev-token
-	@echo "==> wrote .dev-token (use: TOKEN=\$$(cat .dev-token) make smoke)"
-
-smoke:             ## curl the running stack through a sample of endpoints
-	@if [ -z "$${TOKEN:-}" ] && [ -f .dev-token ]; then \
-		TOKEN=$$(cat .dev-token) ./scripts/smoke.sh ; \
-	else \
-		./scripts/smoke.sh ; \
-	fi
-
 # ── Frontend (React SPA in frontend/) ────────────────────────────
 
 .PHONY: frontend-install frontend-dev frontend-build frontend-lint \
@@ -572,7 +550,7 @@ clean-docs:        ## Remove generated Doxygen output (docs/html, docs/latex, do
 clean: clean-build clean-logs clean-docs  ## Remove build/, logs (except .gitkeep), and Doxygen output
 
 dist-clean: clean  ## clean + drop vcpkg_installed and coverage report
-	rm -rf vcpkg_installed coverage .dev-token
+	rm -rf vcpkg_installed coverage
 
 # ── Help ─────────────────────────────────────────────────────────
 

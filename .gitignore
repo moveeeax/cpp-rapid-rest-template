@@ -40,7 +40,6 @@ coverage/
 *.gcov
 
 # Local dev artefacts
-.dev-token
 compile_commands.json
 
 # Documentation

@@ -18,7 +18,7 @@
 #     --set cpp-worker.auth.jwtSecret="$JWT_SECRET"
 #
 # Credentials are EMPTY by default and REQUIRED at install (generate throwaway
-# ones like scripts/deploy-demo.sh does). They used to default to public
+# ones, e.g. `openssl rand -hex 32`). They used to default to public
 # test-* placeholders, and a downstream production release silently inherited
 # the placeholder JWT key — tokens signed with a string published in this repo
 # verified against a live API (cyber-accountant e19985b). Empty defaults turn

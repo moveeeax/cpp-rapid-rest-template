@@ -55,7 +55,7 @@ std::optional<AuthPrincipal> Authenticator::verify_jwt(const std::string& token,
     // access TTL (7d vs 15m) and is only revocation-checked on /refresh,
     // so accepting it here would bypass both. We reject typ=="refresh"
     // rather than require typ=="access" so typ-less third-party access
-    // tokens (and make-jwt.sh) keep working.
+    // tokens keep working.
     if (claims.value("typ", "") == "refresh") {
         err = "wrong_token_type";
         return std::nullopt;

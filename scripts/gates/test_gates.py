@@ -27,7 +27,7 @@ from common import GateError  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[2]
 
-VERSION_PATHS = ("CMakeLists.txt", "CHANGELOG.md", "helm", ".template-version")
+VERSION_PATHS = ("CMakeLists.txt", "CHANGELOG.md", "helm")
 NGINX_PATHS = ("frontend/nginx.conf", "helm/cpp-frontend/templates/configmap.yaml")
 CONFIG_PATHS = ("src", "config/config.json", "config/config.sample.json", "docs/CONFIG.md",
                 "docs/config-sync-allowlist.txt", "helm/cpp-api/templates/deployment.yaml",
@@ -154,12 +154,6 @@ class ReleaseGates(GateCase):
             release.versions, VERSION_PATHS,
             lambda t: edit(t, "helm/cpp-api/Chart.yaml", release.APP_VERSION, r"\g<1>0.0.1\g<3>"),
             'appVersion drift: helm/cpp-api/Chart.yaml has appVersion "0.0.1"')
-
-    def test_template_version_drift(self):
-        self.assert_bites(
-            release.versions, VERSION_PATHS,
-            lambda t: edit(t, ".template-version", r"(?m)^[0-9][0-9.]*$", "0.0.9"),
-            '.template-version drift: the stamp says "0.0.9"', "wrong three-way patch base")
 
     def test_unknown_fragment_type(self):
         self.assert_bites(

@@ -12,13 +12,8 @@ TAG_PIN = r'(?m)^([ \t]*tag:[ \t]*")([0-9][0-9.]*)(")'
 APP_VERSION = r'(?m)^(appVersion:[ \t]*")([^"]*)(")'
 
 
-def is_fork(root):
-    project = root / "project.env"
-    return project.is_file() and re.search(r"(?m)^TEMPLATE_FORK=1", read(project)) is not None
-
-
 def versions(root):
-    """CMake, helm tag pins, appVersions and .template-version equal the newest CHANGELOG release."""
+    """CMake, helm tag pins and appVersions equal the newest CHANGELOG release."""
     require(root, "CMakeLists.txt", "CHANGELOG.md")
     cmake, released = cmake_version(root), changelog_version(root)
     if not cmake:
@@ -42,22 +37,6 @@ def versions(root):
         problems += ['✗ helm image tag drift: %s pins tag "%s"\n    but the newest CHANGELOG release heading is [%s].'
                      "\n    A stale pin deploys an old image (or one that never existed)." % (path, tag, released)
                      for tag in tags if tag != released]
-    stamp_note = ""
-    if is_fork(root):
-        stamp_note = " (.template-version: fork mode, owned by sync-upstream.sh)"
-    else:
-        stamp_file = root / ".template-version"
-        stamp = "".join(read(stamp_file).split()) if stamp_file.is_file() else ""
-        if not stamp:
-            problems.append("✗ .template-version is missing or empty — the one-line stamp "
-                            "scripts/sync-upstream.sh uses as a fork's patch base")
-        elif stamp != released:
-            problems.append('✗ .template-version drift: the stamp says "%s"\n'
-                            "    but the newest CHANGELOG release heading is [%s].\n"
-                            "    A release tarball whose stamp lies gives every downstream fork a\n"
-                            "    wrong three-way patch base (scripts/sync-upstream.sh)." % (stamp, released))
-        else:
-            stamp_note = " == .template-version"
     for chart in CHARTS:
         path = "helm/%s/Chart.yaml" % chart
         found = re.search(APP_VERSION, read(root / path))
@@ -70,7 +49,7 @@ def versions(root):
         raise GateError("\n".join(problems) + "\n\n`python3 scripts/gates release <version>` bumps every one of "
                         "these points in one command.")
     return ("✓ version in sync: %s (CMakeLists.txt == newest CHANGELOG heading == 9 helm image-tag pins "
-            "== 4 Chart.yaml appVersions%s)" % (cmake, stamp_note))
+            "== 4 Chart.yaml appVersions)" % cmake)
 
 
 TYPES = ("added", "changed", "fixed", "removed", "security")
@@ -229,8 +208,6 @@ def release(root, version):
         _bump(root, "helm/cpp-env/" + overlay, TAG_PIN, r"\g<1>" + version + r"\g<3>", 3)
     for chart in CHARTS:
         _bump(root, "helm/%s/Chart.yaml" % chart, APP_VERSION, r"\g<1>" + version + r"\g<3>", 1)
-    if not is_fork(root):
-        _bump(root, ".template-version", r"(?m)^[0-9][0-9.]*$", version, 1)
     print(versions(root))
     if (root / ".git").exists():
         subprocess.run(["git", "-C", str(root), "--no-pager", "diff", "--stat"], check=False)

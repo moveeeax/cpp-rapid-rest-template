@@ -26,8 +26,7 @@ uploads) features. Outgoing mail lands in a public
 [Mailpit inbox](https://mail.demo.tarassov.me); requests are traced to the
 cluster's Tempo and deep-linked from the admin UI into Grafana Explore. It
 holds no real data and is reset periodically. Stood up with
-[`scripts/deploy-demo.sh`](scripts/deploy-demo.sh)
-(`helm/cpp-env/values-demo.yaml`) on shared cluster infra (Postgres + Redis
+[`helm/cpp-env/values-demo.yaml`](helm/cpp-env/values-demo.yaml) on shared cluster infra (Postgres + Redis
 from a common namespace, isolated by role/database and `REDIS_DB`).
 
 ## Contents
@@ -215,8 +214,8 @@ make warm-cache    # optional: prime the vcpkg dependency layer (~30 min -> ~3)
 # Build + run Postgres + Redis + the API, wait for ready, hit /healthz
 make quickstart
 
-# Sanity check a few endpoints
-make smoke
+# Health, readiness and the head of /metrics
+make health
 
 # Tail logs
 make logs
@@ -258,8 +257,7 @@ To stop everything: `make down`. To wipe volumes too (DESTRUCTIVE, drops users):
 
 ### First day — walkthrough for a new project
 
-**Make it yours.** Set `PROJECT_NAME` and `REGISTRY` in `project.env` and add
-`TEMPLATE_FORK=1` there. The template's own names are in `CMakeLists.txt`,
+**Make it yours.** Set `PROJECT_NAME` and `REGISTRY` in `project.env`. The template's own names are in `CMakeLists.txt`,
 `vcpkg.json`, `docker/` and `helm/`; `git grep -nE 'cpp[-_](api|rapid)'` lists
 them.
 
@@ -330,8 +328,8 @@ docker compose run --rm --service-ports \
     -e JWT_ISSUER=my-issuer \
     -e JWT_AUDIENCE=my-api app
 
-# Mint a test token from the host; no Python or Node needed
-TOKEN=$(make jwt SECRET=change-me ROLES=admin)
+# TOKEN: sign an HS256 JWT with that secret, issuer and audience, plus `sub`,
+# `exp` and `perms` (255 is an administrator).
 curl -H "Authorization: Bearer $TOKEN" http://localhost:8080/api/v1/jobs
 ```
 
@@ -491,7 +489,7 @@ tests/
 
 docker/          Dockerfile + docker-compose.yml + env presets
 helm/            Helm charts (cpp-api, cpp-worker, cpp-frontend + cpp-env umbrella), values documented
-scripts/         gates/ (CI gates and release, Python), smoke and deploy helpers
+scripts/         gates/: CI gates and the release, in Python
 docs/            openapi.yaml, CONFIG.md, EXAMPLES.md, INDEX.md, adr/, Doxyfile
 ```
 
@@ -520,9 +518,6 @@ docs/            openapi.yaml, CONFIG.md, EXAMPLES.md, INDEX.md, adr/, Doxyfile
 | `make logs` / `make logs-pretty` / `make logs-worker` | Tail logs (json-pretty via jq, worker variant) |
 | `make tail-trace TID=<id>` | Filter app logs by a specific trace id |
 | `make fmt` / `make lint` / `make tidy` / `make lint-openapi` | clang-format / format-check / clang-tidy / spectral |
-| `make jwt SECRET=... ROLES=admin` | Print a dev JWT to stdout |
-| `make dev-token SECRET=... ROLES=admin` | Mint a JWT into `.dev-token` (gitignored, picked up by `make smoke`) |
-| `make smoke` | curl through critical endpoints (uses `.dev-token` if present) |
 | `make clean` / `make dist-clean` | Wipe build/, logs, Doxygen output (+vcpkg_installed for dist-clean) |
 | `make down` / `make down-v` | Stop everything (and wipe volumes with `down-v`) |
 

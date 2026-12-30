@@ -1,0 +1,1 @@
+`smoke.sh`, `make-jwt.sh`, `deploy-demo.sh` (the command is in `values-demo.yaml`), `sync-upstream.sh` with `.template-version` and `docs/UPSTREAM.md`, and the opt-in render gate (`render-artifacts.sh`, `check-artifact*`, `templates/render/`). The `make smoke`, `jwt` and `dev-token` targets went with them.

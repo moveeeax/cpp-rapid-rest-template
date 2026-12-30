@@ -21,7 +21,6 @@ question instead of grepping the tree.
 | [`CONVENTIONS.md`](CONVENTIONS.md) | Canonical "add a domain entity" checklist + what NOT to abstract |
 | [`CONFIG.md`](CONFIG.md) | Single table mapping every JSON key ↔ env var ↔ default |
 | [`TESTING.md`](TESTING.md) | Test buckets (unit/integration/api/e2e), day-to-day loops incl. the `.devcontainer` zero-setup inner loop, coverage, nightly libFuzzer targets (`tests/fuzz/`), the disabled-race note |
-| [`UPSTREAM.md`](UPSTREAM.md) | Fork↔template sync: `scripts/sync-upstream.sh` (three-way tarball patching for degit forks, `.template-version` stamp), git merge for full-history forks, the backport-candidate discipline for giving generic fixes back |
 | [`PATTERNS-FROM-FLASK-BASE.md`](PATTERNS-FROM-FLASK-BASE.md) | Authoritative list of patterns lifted from flask-base (file-level mapping included) |
 | [`../src/modules/billing/data/Wallet.hpp`](../src/modules/billing/data/Wallet.hpp) | Billing module core (PayPal top-ups → credit wallet): append-only ledger, idempotent capture/refund — the canonical example of the no-self-referencing-upsert accumulation pattern. Controllers in `src/modules/billing/api/BillingController.hpp` / `AdminBillingController.hpp`, transactional emails in `src/modules/billing/emails/BillingEmails.hpp` |
 | [`openapi.yaml`](openapi.yaml) | OpenAPI 3.1 spec for every registered route. The `openapi-drift` gate keeps it honest; `frontend/npm run gen:api` consumes it for typed client |
@@ -75,7 +74,6 @@ question instead of grepping the tree.
 | [`../.github/workflows/ci.yml`](../.github/workflows/ci.yml) | GitHub Actions CI: build + test + format + secret-scan |
 | [`CI-PROFILES.md`](CI-PROFILES.md) | Hosted vs self-hosted runner profiles: serialize-vs-parallel, cache layers, honest timeouts, retry policy, why arm64/QEMU is out |
 | [`../.github/workflows/release.yml`](../.github/workflows/release.yml) | Tag-driven image build → Trivy gate → promote → SPDX SBOM + cosign keyless sign/attest → GitHub Release (verify: [`../SECURITY.md`](../SECURITY.md)) |
-| [`RENDER-GATE.md`](RENDER-GATE.md) | Opt-in rendered-artifact gate for forks that render documents (Typst/LaTeX/HTML→PDF): contract, provenance rule, selftest, example CI job — not wired into this repo's CI |
 | [`RUNBOOK.md`](RUNBOOK.md) | Operator runbook: what to do when an alert fires (each alert's `runbook_url` anchors here) |
 | [`SLO.md`](SLO.md) | SLOs + alert thresholds — the rationale behind the Prometheus rules |
 | [`../helm/cpp-api/`](../helm/cpp-api/) | API Helm chart |
@@ -88,9 +86,3 @@ question instead of grepping the tree.
 | Script | Purpose |
 |---|---|
 | `gates/` | `python3 scripts/gates [command]`: every CI gate, `release`, `assemble`, `openapi-json`, `env-check`, `prod-check`; `--help` lists them, `test_gates.py` proves they bite |
-| `check-artifact.py` | Content + leaked-template-syntax gate over ONE rendered artifact's extracted text (opt-in, for document-rendering forks — see docs/RENDER-GATE.md) |
-| `render-artifacts.sh` | Loop for the opt-in artifact gate: render every `templates/render/*/fixtures/*.json` via `RENDER_CMD`/`EXTRACT_CMD`, then gate with `check-artifact.py`; zero fixtures = failure |
-| `check-artifact-selftest.sh` | Mandatory selftest for the artifact gate: healthy example (incl. hostile data fixture) must PASS, two counted mutations must be caught and named |
-| `make-jwt.sh` | Mint a dev HS256 JWT (no Python/Node deps) |
-| `smoke.sh` | curl through critical endpoints (health, traceparent, validation, metrics) |
-| `deploy-demo.sh` | Deploy / update the public demo environment (cpp-env umbrella) |

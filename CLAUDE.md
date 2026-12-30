@@ -20,15 +20,8 @@ There are no code generators. Copy the closest existing feature
   into `[Unreleased]`, retitles it to
   `## [<ver>] — date` with a fresh empty `[Unreleased]` on top (a heading
   retitled by hand is accepted too), then bumps every other version point
-  in one command (CMakeLists + 9 helm tag pins + 4 Chart.yaml appVersions +
-  `.template-version`); commits nothing (CONTRIBUTING.md "Release")
-- Fork→template sync: `./scripts/sync-upstream.sh` — run IN a fork; pulls
-  template fixes by three-way patching between release tarballs (base =
-  `.template-version` stamp), so degit forks without shared git history get
-  conflict markers instead of silent overwrites. In a fork, `project.env`
-  `TEMPLATE_FORK=1` makes the release and version gates leave the stamp to
-  the sync script (docs/UPSTREAM.md).
-
+  in one command (CMakeLists + 9 helm tag pins + 4 Chart.yaml appVersions);
+  commits nothing (CONTRIBUTING.md "Release")
 ## Invariants the CI gates enforce
 
 1. **Route triple-sync:** every `ADD_METHOD_TO` in a controller must also
@@ -134,11 +127,6 @@ gates-nightly.yml re-downloads the pinned files and fails on pin/hash drift.
 (`tests/fuzz/`, standalone Clang build — no vcpkg/app_core; keep those
 parser TUs std-only, see docs/TESTING.md "Fuzzing").
 
-An opt-in rendered-artifact gate for forks that render documents ships as
-`scripts/check-artifact.py` + `scripts/render-artifacts.sh` + a mandatory
-selftest (`scripts/check-artifact-selftest.sh`) — not wired into this repo's
-CI; the fork enables it per `docs/RENDER-GATE.md`.
-
 ## Don'ts
 
 - Don't edit the `builtin-baseline` in `vcpkg.json` or `ARG VCPKG_REF` in
@@ -148,10 +136,8 @@ CI; the fork enables it per `docs/RENDER-GATE.md`.
 - Don't bump `version` in `vcpkg.json` — the Dockerfile keys the whole
   dependency-install layer on that manifest, so touching it rebuilds ~29
   packages and blows CI timeouts. The release version lives in
-  `CMakeLists.txt` `project(VERSION …)`, the helm image-tag pins, the
-  `Chart.yaml` appVersions and the `.template-version` stamp (template repo
-  only — a fork's stamp is owned by `sync-upstream.sh`), and must match the
-  newest CHANGELOG heading
+  `CMakeLists.txt` `project(VERSION …)`, the helm image-tag pins and the
+  `Chart.yaml` appVersions, and must match the newest CHANGELOG heading
   (the `versions` gate covers all of them; `gates release`
   bumps all of them).
 - Don't change the error-response shape without updating `docs/openapi.yaml`.
