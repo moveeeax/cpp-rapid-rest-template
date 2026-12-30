@@ -1,0 +1,1 @@
+`app/Core.cpp` keeps the start and stop order; config checks, health probes, metrics and subsystem setup moved to `app/boot/`. The single-use token reaper belongs to the account feature, through `Platform::Feature::schedule`.
