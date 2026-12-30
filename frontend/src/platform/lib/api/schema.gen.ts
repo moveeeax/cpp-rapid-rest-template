@@ -2816,8 +2816,8 @@ export interface paths {
          *         PAYMENT.CAPTURE.REVERSED (PayPal claws back a capture —
          *         chargeback/dispute/risk) both DEBIT the wallet via the same
          *         Billing::refund_capture logic, keyed on the event's own id as
-         *         the idempotency marker — see BillingController::
-         *         handleCaptureRefunded's doc comment for why both event types
+         *         the idempotency marker — see
+         *         Billing::PayPalWebhook for why both event types
          *         share one handler.
          *       * Any other event type is acknowledged with 200 and NOT acted on.
          *     200 is returned for every signature-valid event that was either applied or safely no-op'd; a signature-valid event this handler FAILED to process (a malformed body, or a refund/reversal it couldn't resolve/apply) answers 5xx so PayPal retries instead of the event being silently dropped.

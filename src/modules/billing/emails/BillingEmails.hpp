@@ -16,8 +16,8 @@
  * Billing::* wallet call has already returned — never from inside
  * Database::execute_write, and never from inside a with_repo_errors guarded
  * lambda (use the after_fn overload — see HandlerSupport.hpp's incident
- * note). See BillingController's dispatch helpers for how each call
- * site decides WHETHER to send (the credited/applied/failed dedupe logic
+ * note). See app/Notices.hpp for how it is
+ * decided WHETHER to send (the credited/applied/failed dedupe logic
  * lives there, not here — this module only renders and sends).
  *
  * Money formatting: cents -> "12.34" is plain integer division/modulo
@@ -42,7 +42,7 @@ namespace Email::BillingEmails {
  *        Billing::CreditResult::credited == true on the credit_capture call
  *        that produced it — that flag is exactly what makes a return-flow
  *        capture and a webhook for the SAME payment produce one receipt,
- *        never two (see BillingController::capture / handleCaptureCompleted).
+ *        never two (see app/Checkout.hpp and app/PayPalWebhook.hpp).
  */
 void receipt(const Domain::User& user,
              const std::string& package_title,
@@ -59,7 +59,7 @@ void receipt(const Domain::User& user,
  *        outcome "applied") — never for a redelivery (credited == false)
  *        and never for a durably-recorded-but-skipped attempt (insufficient
  *        balance, or a sub-unit amount that converts to 0 credits). See
- *        BillingController::dispatchRefundEmailIfApplied for how "applied"
+ *        Billing::Notices::refund_if_applied for how "applied"
  *        is determined.
  *
  * @param kind_label Human label — "Refund" or "Reversal".

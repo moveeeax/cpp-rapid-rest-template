@@ -10,6 +10,8 @@ Core parts (`src/core/<name>/`) describe themselves the same way.
 | --- | --- |
 | `Module.cpp` | a `Platform::Feature`: name, public paths, startup, worker job types |
 | `api/`, `app/`, `domain/`, `data/` | HTTP, use cases, types and rules, storage |
+| `migrations/modules/<name>/` | its schema; numbers are global |
+| `tests/modules/<name>/{unit,integration,api}/` | its tests |
 | `frontend/src/modules/<name>/index.tsx` | a `FrontModule`: routes, admin tiles, account link, user card |
 
 `core/admin` is the reference slice for the layers.
@@ -31,7 +33,6 @@ The layer gate lets only `app/Api.hpp` and `app/Features.cpp` name a module.
    `frontend/src/app/modules.ts`.
 3. Delete its paths from `docs/openapi.yaml`, then regenerate
    (`python3 scripts/gates openapi-json`, `npm run gen:api`).
-4. Delete its tests (`tests/`), config keys and chart values.
-
-Its migrations stay: applied ones are recorded and checksummed, so the tables
-remain in databases that already ran them.
+4. Delete `tests/modules/<name>/`, its config keys and chart values.
+5. Delete `migrations/modules/<name>/`. A new database then has no tables of the
+   module; a database that already ran the files keeps them.

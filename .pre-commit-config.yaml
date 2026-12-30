@@ -33,12 +33,12 @@ repos:
   - repo: local
     hooks:
       - id: openapi-drift
-        name: OpenAPI spec is in sync with Api::get_endpoints()
+        name: OpenAPI spec is in sync with the controllers
         entry: python3 scripts/gates openapi-drift
         language: system
-        # Only run when the spec or the endpoint registry changes — avoids
+        # Only run when the spec or a controller header changes — avoids
         # forcing the check on every unrelated edit.
-        files: '^(docs/openapi\.yaml|src/app/Endpoints\.hpp)$'
+        files: '^(docs/openapi\.yaml|src/.*Controller\.hpp)$'
         pass_filenames: false
 
       - id: openapi-lint

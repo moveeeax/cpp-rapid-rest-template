@@ -395,7 +395,7 @@ components:
 
     # POST /api/v1/billing/paypal/webhook. `handled` distinguishes "this event
     # type applies real ledger logic" (PAYMENT.CAPTURE.COMPLETED/REFUNDED/
-    # REVERSED — see BillingController::handleCaptureRefunded's doc comment
+    # REVERSED — see Billing::PayPalWebhook
     # for why REVERSED shares REFUNDED's handling) from "acknowledged but
     # deliberately not acted on" (an unrelated event type) — both answer 200
     # either way, since PayPal retries any non-2xx for days.
@@ -1610,8 +1610,8 @@ paths:
             PAYMENT.CAPTURE.REVERSED (PayPal claws back a capture —
             chargeback/dispute/risk) both DEBIT the wallet via the same
             Billing::refund_capture logic, keyed on the event's own id as
-            the idempotency marker — see BillingController::
-            handleCaptureRefunded's doc comment for why both event types
+            the idempotency marker — see
+            Billing::PayPalWebhook for why both event types
             share one handler.
           * Any other event type is acknowledged with 200 and NOT acted on.
         200 is returned for every signature-valid event that was either

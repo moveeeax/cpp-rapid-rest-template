@@ -31,6 +31,7 @@
 
 #include <nlohmann/json_fwd.hpp>
 
+#include "core/users/data/PgRoleStore.hpp"
 #include "core/users/data/PgUserStore.hpp"
 
 namespace Api {
@@ -85,6 +86,7 @@ public:
 
 private:
     Users::PgUserUnitOfWork users_;
+    Users::PgRoleUnitOfWork roles_;
 
     /// Acting admin's principal subject for the audit trail ("" when auth off).
     static std::string actor_of(const HttpRequestPtr& req);

@@ -17,11 +17,12 @@
  * The routes gate (scripts/gates) greps the *Controller.hpp headers for them.
  *
  * Money-critical notes:
- *   - POST .../users/{id}/adjust is a thin wrapper over Billing::adjust
- *     (src/modules/billing/data/Wallet.hpp) — this controller NEVER writes wallet_entries
- *     / wallet_balances directly. `note` must be non-empty (validated here;
- *     Billing::adjust itself does not enforce that) and `admin_id` is always
- *     the authenticated caller's own subject, never a client-supplied value.
+ *   - POST .../users/{id}/adjust goes through app/WalletAdjustments to
+ *     Billing::adjust (data/Wallet.hpp): this controller NEVER writes wallet_entries /
+ *     wallet_balances directly. `note` must be non-empty (validated in
+ *     AdminBillingRequests; Billing::adjust itself does not enforce that) and
+ *     `admin_id` is always the authenticated caller's own subject, never a
+ *     client-supplied value.
  *     Optional `notify` (bool, default false) sends the target user a
  *     best-effort Email::BillingEmails::adjustment() notice AFTER the
  *     adjust + audit write both succeeded — dispatched from with_repo_errors'
@@ -29,7 +30,7 @@
  *     incident note), so a throwing dispatch can never corrupt the money
  *     path or double-answer the request.
  *   - PUT .../settings changes the rate/bounds `billing_settings` row
- *     (migration 008) that BillingController::billing_limits() reads. This
+ *     (migration 008) that Billing::Checkout::limits() reads. This
  *     can NEVER retroactively change an in-flight/already-created payment:
  *     `payments.credits_expected` / `rate_snapshot` are frozen at creation
  *     time (untouched by this controller) — only a NEW top-up computed after
@@ -40,12 +41,13 @@
 #pragma once
 
 #include <functional>
-#include <optional>
 #include <string>
 
 #include <drogon/HttpController.h>
 
 #include "core/users/domain/User.hpp"
+#include "modules/billing/app/WalletAdjustments.hpp"
+#include "modules/billing/data/PgBillingStore.hpp"
 
 namespace Api {
 
@@ -134,11 +136,9 @@ private:
     /// Acting admin's principal subject for the audit trail ("" when auth off).
     static std::string actor_of(const HttpRequestPtr& req);
 
-    /// Loads the target user for the optional adjustment-notice email. A
-    /// missing user or a repo failure is logged and treated as "skip this
-    /// email" — mirrors BillingController::load_user_for_billing_email;
-    /// never throws into the money path.
-    static std::optional<Domain::User> load_user_for_adjustment_email(const std::string& user_id);
+    Billing::WalletAdjustments adjustments_();
+
+    Billing::PgBillingStore store_;
 };
 
 }  // namespace Api

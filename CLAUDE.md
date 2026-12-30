@@ -10,7 +10,9 @@ There are no code generators. Copy the closest existing feature
 (`src/modules/content/` is the worked CRUD example) and follow
 `docs/CONVENTIONS.md`; the gates below catch a missed step.
 
-- Migration: `migrations/NNN_<slug>.sql`, the next free number, idempotent.
+- Migration: `migrations/NNN_<slug>.sql` (a module's:
+  `migrations/modules/<name>/`), the next free number across all folders,
+  idempotent.
 - Changelog entry: drop a fragment `changelog.d/<topic>.<type>.md` (type ∈
   added|changed|fixed|removed|security; bullet text WITHOUT the leading
   `- `, format: `changelog.d/README.md`) — parallel-safe, two PRs never
@@ -51,7 +53,8 @@ There are no code generators. Copy the closest existing feature
    `tests/unit` (no services), `tests/integration` (real Postgres/Redis),
    `tests/api` (controller via `TestHelpers::make_request`), `tests/e2e`
    (real HTTP server, separate binary).
-6. **Migrations:** `migrations/NNN_slug.sql`, sequential numbering, no
+   A module's tests use the same buckets under `tests/modules/<name>/`.
+6. **Migrations:** `migrations/[modules/<name>/]NNN_slug.sql`, one numbering, no
    `BEGIN`/`COMMIT` (the runner wraps them; use the
    `-- migrate:no-transaction` marker for `CREATE INDEX CONCURRENTLY`).
 7. **No secrets in tracked files:** `config/config.json` holds `${VAR}`

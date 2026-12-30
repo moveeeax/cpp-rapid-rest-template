@@ -8,29 +8,29 @@ read as the canonical pattern:
   `src/core/users/data/{User,Role}Repository.hpp`,
   `src/core/{auth,account,admin}/api/`
 - the content module (off by default, `CONTENT_ENABLED=false`):
-  `migrations/006_add_posts.sql`, `src/modules/content/domain/Post.hpp`,
-  `src/modules/content/data/PostRepository.hpp`, `src/modules/content/api/PostsController.hpp`
+  `migrations/modules/content/006_add_posts.sql`, `src/modules/content/`
 
 Each controller declares its own routes; `--print-routes` lists them.
 
-**`src/modules/content/data/PostRepository.hpp` + `src/modules/content/api/PostsController.hpp` are
-the canonical, real-world CRUD example** — production code (CrudBase constants, `translate_sql`/`throw_on`, guards,
-`with_repo_errors`). `UserRepository` is the hand-written variant (it joins
-roles). Read those first. This doc is a *second*, self-contained walkthrough
-for adding **your own** new resource on top of what already ships, without
-touching the shipped tables.
+**The content module is the canonical, real-world example**:
+`api/PostsController` parses with `api/PostRequests` and answers,
+`app/PostService` holds the rules, `data/PostStore.hpp` is the storage
+interface and `data/PostRepository` the SQL (CrudBase, `translate_sql`,
+`throw_on`). `UserRepository` is the hand-written variant (it joins roles).
+This doc is a *second*, self-contained walkthrough for a plain owner-scoped
+resource of **your own**, which needs no use-case layer.
 
-To avoid colliding with the shipped schema (migrations `000`–`006` are taken),
+To avoid colliding with the shipped schema (migrations `000`–`010` are taken),
 the walkthrough below introduces a fresh `notes` resource and starts at
-migration `007`. Adapt the name to your project.
+migration `011`. Adapt the name to your project.
 
 Target directory layout (adding a new `notes` resource alongside the shipped code):
 
 ```
 migrations/
   001_users_and_roles.sql      # already shipped — do NOT rewrite
-  006_add_posts.sql            # already shipped (content module)
-  007_notes.sql                # your new resource
+  modules/content/006_add_posts.sql  # already shipped (content module)
+  011_notes.sql                # your new resource
 src/
   api/
     NotesController.hpp        # HTTP controller
@@ -51,7 +51,7 @@ namespaces. Rename `Note` to whatever your resource is.
 
 ## 1. Migration
 
-`migrations/007_notes.sql` (take the next free
+`migrations/011_notes.sql` (take the next free
 number in your tree):
 
 ```sql
@@ -81,7 +81,7 @@ CREATE TRIGGER notes_touch_updated_at BEFORE UPDATE ON notes
     FOR EACH ROW EXECUTE FUNCTION touch_updated_at();
 ```
 
-`MigrationRunner` applies `007` after `006` on boot, in numeric order (or run
+`MigrationRunner` applies `011` after `010` on boot, in numeric order (or run
 `--verify-migrations` to check drift). Do NOT add `BEGIN`/`COMMIT` — the runner
 wraps each file in one transaction under an advisory lock (see the note at the
 top of `000_updated_at_trigger.sql`).
@@ -439,6 +439,6 @@ keeps the intent explicit and works even if you drop the FK.)
   you don't.
 
 What **is** shipped and ready to read as the canonical pattern:
-`migrations/000`–`006`, the `domain/` folders of `src/core/` and `src/modules/content/`,
+`migrations/`, the `domain/` folders of `src/core/` and `src/modules/content/`,
 their `data/` folders (+ `src/platform/db/CrudBase.hpp`),
 and their `api/` folders.

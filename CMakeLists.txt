@@ -266,9 +266,13 @@ include(GoogleTest)
 #   compiled into both binaries below.
 # tests/unit/       — no external services; fast, always runnable.
 # tests/integration/ + tests/api/ — need Postgres + Redis.
+# tests/modules/<name>/{unit,integration,api}/ — the same buckets for one
+#   module, so that removing a module removes its tests.
 # tests/e2e/        — separate binary: owns drogon::app() run()/quit() cycle.
-file(GLOB UNIT_SOURCES       CONFIGURE_DEPENDS "tests/unit/*.cpp")
-file(GLOB INTEGRATION_SOURCES CONFIGURE_DEPENDS "tests/integration/*.cpp" "tests/api/*.cpp")
+file(GLOB UNIT_SOURCES       CONFIGURE_DEPENDS "tests/unit/*.cpp" "tests/modules/*/unit/*.cpp")
+file(GLOB INTEGRATION_SOURCES CONFIGURE_DEPENDS
+    "tests/integration/*.cpp" "tests/api/*.cpp"
+    "tests/modules/*/integration/*.cpp" "tests/modules/*/api/*.cpp")
 file(GLOB E2E_SOURCES        CONFIGURE_DEPENDS "tests/e2e/*.cpp")
 set(TEST_MAIN_SOURCE "tests/test_main.cpp")
 

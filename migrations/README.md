@@ -7,9 +7,17 @@ records what it did. Naming: `NNN_description.sql` (e.g. `001_users.sql`).
 A starter schema lives in [`docs/EXAMPLES.md`](../docs/EXAMPLES.md) if you
 want a worked example.
 
+## Where a file goes
+
+Core and platform schema lies here. A module keeps its files in
+`modules/<name>/`, so that removing the module removes its tables. Numbers are
+global across all folders: two files with the same number stop the boot. The
+Postgres `docker-entrypoint-initdb.d` mount reads only this folder; the runner
+applies the module files on the app's first start.
+
 ## Generating a new migration
 
-Create `migrations/NNN_<slug>.sql` with the next free number. Do **not** add `BEGIN`/`COMMIT`
+Create `NNN_<slug>.sql` with the next free number. Do **not** add `BEGIN`/`COMMIT`
 yourself: the runner already wraps each file in a single transaction (under an
 advisory lock) together with the `schema_migrations` bookkeeping, and an
 embedded `COMMIT` would end that transaction early. A statement that cannot
@@ -42,6 +50,5 @@ the schema relies on; that belongs in a numbered migration.
 
 ## Ignored
 
-Anything outside the top level of this directory is skipped by the runner,
-so the `seeds/` subfolder and any `archive/` directory won't be auto-applied
-on boot.
+The runner reads the top level and `modules/<name>/` only, so the `seeds/`
+subfolder and any `archive/` directory are not applied on boot.

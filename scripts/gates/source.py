@@ -86,8 +86,9 @@ def test_buckets(root):
 
     def suites(*directories):
         names = set()
+        tests = root / "tests"
         for directory in directories:
-            for path in (root / "tests" / directory).rglob("*.cpp"):
+            for path in [*(tests / directory).rglob("*.cpp"), *tests.glob("modules/*/%s/*.cpp" % directory)]:
                 names.update(re.findall(r"TEST(?:_F)?\(([A-Za-z0-9_]+),", read(path)))
         return names
 

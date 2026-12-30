@@ -74,13 +74,6 @@ private:
     // has no request-scoped notion of "origin", it's a single canonical URL
     // set, so the configured base is authoritative and nothing else applies).
     static std::string base_url();
-
-    // XML-escape of the five significant characters. No shared helper for
-    // this exists in Utils::Strings (Task 2 confirmed Post.hpp/
-    // PostRepository.hpp reference none, and left the file untouched); the
-    // fork itself doesn't use one either — PublicPagesController.hpp carries
-    // this exact same escaper as a private method. Ported verbatim.
-    static std::string esc(const std::string& s);
 };
 
 }  // namespace Api

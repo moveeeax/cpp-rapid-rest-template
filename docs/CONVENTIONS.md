@@ -17,6 +17,9 @@ order below and run the drift checkers.
 
 ## 1. Migration — `migrations/NNN_<slug>.sql`
 
+A module's file goes to `migrations/modules/<name>/`, its tests to
+`tests/modules/<name>/`.
+
 Take the next free number and keep it idempotent. Inside: `CREATE TABLE IF NOT EXISTS`, indexes, and an
 `updated_at` trigger attached to the shared `touch_updated_at()` function
 from `migrations/000_updated_at_trigger.sql` (`CREATE TRIGGER … EXECUTE

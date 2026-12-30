@@ -7,18 +7,15 @@
 
 #include "core/admin/api/AdminController.hpp"
 
-#include <cstdint>
-
 #include <nlohmann/json.hpp>
 
+#include "core/admin/api/RoleRequests.hpp"
 #include "core/admin/api/UserRequests.hpp"
-#include "core/users/data/RoleRepository.hpp"
 #include "core/users/emails/AccountEmails.hpp"
 #include "platform/http/Guards.hpp"
 #include "platform/http/HandlerSupport.hpp"
 #include "platform/http/RequestUtils.hpp"
 #include "platform/http/Validation.hpp"
-#include "platform/security/Audit.hpp"
 #include "platform/security/Auth.hpp"
 #include "platform/utils/ErrorResponse.hpp"
 
@@ -116,14 +113,8 @@ void AdminController::deleteUser(const HttpRequestPtr& req,
 
 void AdminController::listRoles(const HttpRequestPtr& req, std::function<void(const HttpResponsePtr&)>&& callback) {
     API_REQUIRE_ADMIN(req, callback);
-    with_repo_errors(callback, "admin listRoles", [&] {
-        Repositories::RoleRepository repo;
-        // CrudBase::list defaults to LIMIT 100; roles are few but pass a
-        // high cap so the list isn't silently truncated (was unbounded
-        // before the CrudBase refactor).
-        auto roles = repo.list(1000);
-        callback(Response::list(to_json_array(roles)));
-    });
+    with_repo_errors(
+        callback, "admin listRoles", [&] { callback(Response::list(to_json_array(Admin::RoleAdmin(roles_).list()))); });
 }
 
 void AdminController::createRole(const HttpRequestPtr& req, std::function<void(const HttpResponsePtr&)>&& callback) {
@@ -132,26 +123,13 @@ void AdminController::createRole(const HttpRequestPtr& req, std::function<void(c
     if (!Validation::parse_body(req, body, callback))
         return;
     Validation::Errors errs;
-    Validation::require(errs, body, "name");
-    Validation::string_length(errs, body, "name", 1, 64);
-    if (!body.contains("permissions") || !body["permissions"].is_number_integer()) {
-        errs.add("permissions", "invalid_type", "must be an integer bitmask");
-    }
-    Validation::boolean(errs, body, "is_default");
+    const auto request = parse_create_role(body, errs);
     if (errs.any()) {
         callback(Validation::response_400(errs));
         return;
     }
-    const auto perms = static_cast<std::uint32_t>(body["permissions"].get<long>());
-    // Explicit null passes Validation::boolean (absent == null == "default"),
-    // but body.value(k, false) would throw type_error.302 on it.
-    const bool has_is_default = body.contains("is_default") && body["is_default"].is_boolean();
-    const bool is_default = has_is_default && body["is_default"].get<bool>();
     with_repo_errors(callback, "admin createRole", [&] {
-        Repositories::RoleRepository repo;
-        auto created = repo.create(body["name"].get<std::string>(), perms, is_default);
-        Security::Audit::record(
-            actor_of(req), "role.create", "role", std::to_string(created.id), {{"name", created.name}});
+        const auto created = Admin::RoleAdmin(roles_).create(actor_of(req), request);
         callback(Response::created({{"data", json(created)}}));
     });
 }
@@ -163,27 +141,12 @@ void AdminController::updateRole(const HttpRequestPtr& req,
     const auto role_id = require_role_id(id_str, callback);
     if (!role_id)
         return;
-    const int id = *role_id;
     json body;
     if (!Validation::parse_body(req, body, callback))
         return;
-    std::optional<std::string> name;
-    std::optional<std::uint32_t> permissions;
-    std::optional<bool> is_default;
-    if (body.contains("name") && body["name"].is_string())
-        name = body["name"].get<std::string>();
-    if (body.contains("permissions") && body["permissions"].is_number_integer())
-        permissions = static_cast<std::uint32_t>(body["permissions"].get<long>());
-    if (body.contains("is_default") && body["is_default"].is_boolean())
-        is_default = body["is_default"].get<bool>();
-    if (!name && !permissions && !is_default) {
-        callback(ErrorResponse::bad_request("empty_patch", "Provide at least one of name / permissions / is_default"));
-        return;
-    }
+    const auto patch = parse_role_patch(body);
     with_repo_errors(callback, "admin updateRole", [&] {
-        Repositories::RoleRepository repo;
-        auto updated = repo.update(id, name, permissions, is_default);
-        Security::Audit::record(actor_of(req), "role.update", "role", std::to_string(id));
+        const auto updated = Admin::RoleAdmin(roles_).update(actor_of(req), *role_id, patch);
         callback(Response::ok({{"data", json(updated)}}));
     });
 }
@@ -195,19 +158,8 @@ void AdminController::deleteRole(const HttpRequestPtr& req,
     const auto role_id = require_role_id(id_str, callback);
     if (!role_id)
         return;
-    const int id = *role_id;
     with_repo_errors(callback, "admin deleteRole", [&] {
-        Repositories::RoleRepository repo;
-        // Self-protection: refuse to delete the default role —
-        // future sign-ups would have nowhere to land.
-        auto existing = repo.find(id);
-        if (existing && existing->is_default) {
-            callback(ErrorResponse::bad_request(
-                "default_role_protected", "The default role cannot be deleted; promote another role to default first"));
-            return;
-        }
-        repo.remove(id);
-        Security::Audit::record(actor_of(req), "role.delete", "role", std::to_string(id));
+        Admin::RoleAdmin(roles_).remove(actor_of(req), *role_id);
         callback(Response::ok({{"message", "Role deleted"}}));
     });
 }
