@@ -1,201 +1,39 @@
 /**
  * @file Database.hpp
- * @brief Database module for PostgreSQL integration
- * @details Provides async database operations using libpqxx with connection pooling
- *          and support for read replicas
+ * @brief PostgreSQL access: a primary pool, optional replica pools, and the
+ *        execute_* entry points repositories call with their statements.
  */
 
 #pragma once
 
 #include <atomic>
 #include <chrono>
-#include <condition_variable>
+#include <cstddef>
 #include <memory>
-#include <mutex>
 #include <pqxx/pqxx>
-#include <queue>
 #include <stdexcept>
 #include <string>
 #include <string_view>
 #include <vector>
 
-#include <opentelemetry/trace/provider.h>
 #include <spdlog/spdlog.h>
 
+#include "platform/db/Pool.hpp"
+#include "platform/db/Transaction.hpp"
 #include "platform/utils/Retry.hpp"
 
 namespace Database {
 
-namespace detail {
-
-// RAII helper: opens a `db.<op>` child span if tracing is up. The parent
-// comes from the active OTel RuntimeContext: the HTTP tracing middleware
-// (Api.hpp) and the worker's job span both attach their span there, so
-// db.* spans nest under the request / job instead of floating as orphan
-// single-span traces. `pool` says which pool actually served the call —
-// the answer to "are reads really hitting the replica?" lives right on
-// the span.
-struct AutoSpan {
-    opentelemetry::nostd::shared_ptr<opentelemetry::trace::Span> span_;
-    AutoSpan(const char* name, const char* pool) {
-        // Read the GLOBAL provider (Observability::initialize installs it via
-        // Provider::SetTracerProvider) instead of including Observability.hpp —
-        // that header drags the whole OTel SDK + exporters + prometheus into
-        // every TU that touches the database. Before initialization this
-        // yields the no-op tracer, so spans cost nothing.
-        auto tracer = opentelemetry::trace::Provider::GetTracerProvider()->GetTracer("db");
-        span_ = tracer->StartSpan(name, {{"db.system", "postgresql"}, {"db.pool", pool}});
-    }
-    ~AutoSpan() {
-        if (span_)
-            span_->End();
-    }
-};
-
-/**
- * @brief Non-template statement primitives — the crossing point of the
- *        Database test seam (mirrors Cache::install_for_testing).
- *
- * execute_read/execute_write/execute_transaction are templates over the
- * repository callback, so they cannot be virtual themselves. What CAN be
- * type-erased is the statement layer underneath: TracingTxn already funnels
- * every repository call into "exec(query)" or "exec(query, pqxx::params)" —
- * both non-template. A DatabaseManager subclass (tests only) returns an
- * ErasedTxn from test_transaction_() and the whole execute_* pipeline runs
- * against it with no pool, no connection, no live Postgres.
- *
- * Production never touches this: the real path keeps its direct pqxx calls
- * (one nullptr check per execute_* call at the connection-acquisition point,
- * zero virtual dispatch per statement/row).
- *
- * Limits (honest): a fake can only return pqxx::result objects it can
- * construct — i.e. the EMPTY result. Enough to prove substitution, count
- * calls and inspect query templates; not enough to fake row data. Faking
- * populated results requires de-inlining the row/result layer (Phase 2).
- */
-class ErasedTxn {
-public:
-    virtual ~ErasedTxn() = default;
-    /// exec_params path: @p params carries the already-type-erased arguments.
-    virtual pqxx::result exec_params_erased(const std::string& query, const pqxx::params& params) = 0;
-    /// plain exec path.
-    virtual pqxx::result exec_erased(const std::string& query) = 0;
-};
-
-/**
- * @brief Transparent transaction proxy that records every executed
- *        statement onto the surrounding db.* span as `db.statement`.
- *
- * SAFE BY CONSTRUCTION: repositories use exec_params everywhere, so the
- * recorded text is the QUERY TEMPLATE with $1/$2 placeholders — parameter
- * values (emails, hashes, tokens) never reach the trace. This matches the
- * OTel semantic convention for db.query.text.
- *
- * Repositories receive this proxy as `auto& txn` — only exec / exec_params
- * are part of the contract; reach the underlying transaction via raw() if
- * you genuinely need more.
- */
-template <typename TxnT>
-class TracingTxn {
-public:
-    TracingTxn(TxnT& txn, opentelemetry::nostd::shared_ptr<opentelemetry::trace::Span> span)
-        : txn_(&txn), span_(std::move(span)) {}
-
-    /// Test-seam constructor: back the proxy with a fake statement executor
-    /// instead of a live pqxx transaction (see ErasedTxn above).
-    explicit TracingTxn(ErasedTxn& fake) : fake_(&fake) {}
-
-    ~TracingTxn() {
-        if (span_ && count_ > 0) {
-            span_->SetAttribute("db.statement", truncated_());
-            span_->SetAttribute("db.statement_count", static_cast<int64_t>(count_));
-        }
-    }
-
-    TracingTxn(const TracingTxn&) = delete;
-    TracingTxn& operator=(const TracingTxn&) = delete;
-
-    template <typename... Args>
-    auto exec_params(const std::string& query, Args&&... args) {
-        record_(query);
-        if (fake_)
-            return fake_->exec_params_erased(query, pqxx::params{std::forward<Args>(args)...});
-        // pqxx::exec_params is deprecated since libpqxx 7.10 in favour of
-        // exec(query, params). Keep the exec_params name on the proxy — every
-        // repository calls it — and translate here in one place.
-        return txn_->exec(std::string_view{query}, pqxx::params{std::forward<Args>(args)...});
-    }
-
-    auto exec(const std::string& query) {
-        record_(query);
-        if (fake_)
-            return fake_->exec_erased(query);
-        return txn_->exec(query);
-    }
-
-    /// Escape hatch to the real pqxx transaction. Unavailable (throws) when
-    /// the proxy is backed by a test fake — there is no pqxx transaction.
-    TxnT& raw() {
-        if (!txn_)
-            throw std::logic_error("TracingTxn::raw(): no live pqxx transaction behind a test fake");
-        return *txn_;
-    }
-
-private:
-    static constexpr size_t kMaxAttrLen = 2048;
-
-    void record_(const std::string& q) {
-        ++count_;
-        // Once the buffer is past the truncation limit the first kMaxAttrLen
-        // characters — the only ones truncated_() emits — are frozen, so
-        // further concatenation would only burn memory. Keep counting.
-        if (statements_.size() > kMaxAttrLen)
-            return;
-        if (!statements_.empty())
-            statements_ += "; ";
-        statements_ += q;
-    }
-
-    std::string truncated_() const {
-        if (statements_.size() <= kMaxAttrLen)
-            return statements_;
-        return statements_.substr(0, kMaxAttrLen) + "…";
-    }
-
-    TxnT* txn_ = nullptr;
-    ErasedTxn* fake_ = nullptr;
-    opentelemetry::nostd::shared_ptr<opentelemetry::trace::Span> span_;
-    std::string statements_;
-    size_t count_ = 0;
-};
-
-}  // namespace detail
-
 // Pluggable query-counter sink, mirroring Retry::bind_metrics: Core wires a
 // Prometheus counter here (db_queries_total{op, pool}) without this header
-// depending on prometheus directly. The pool label is the live answer to
-// "are reads actually hitting the replica?" on dashboards.
+// depending on prometheus. The pool label is the live answer to "are reads
+// actually hitting the replica?".
 using QueryMetricFn = void (*)(const char* op, const char* pool);
-// Bound on the main thread, read from every IO/worker thread — atomic to
-// publish the pointer without a data race.
-inline std::atomic<QueryMetricFn> query_metric_sink_{nullptr};
 
-inline void bind_query_metrics(QueryMetricFn fn) {
-    query_metric_sink_.store(fn, std::memory_order_relaxed);
-}
-
-// Unbind before Observability teardown — same dangling-family hazard as Retry.
-inline void reset_query_metrics() {
-    query_metric_sink_.store(nullptr, std::memory_order_relaxed);
-}
-
-inline void inc_query_metric_(const char* op, const char* pool) {
-    if (auto fn = query_metric_sink_.load(std::memory_order_relaxed)) {
-        try {
-            fn(op, pool);
-        } catch (...) {}
-    }
-}
+void bind_query_metrics(QueryMetricFn fn);
+/// Unbind before Observability teardown: the sink points into its registry.
+void reset_query_metrics();
+void inc_query_metric_(const char* op, const char* pool);
 
 /**
  * @brief PostgreSQL transaction isolation level
@@ -213,210 +51,7 @@ enum class IsolationLevel {
     Serializable,
 };
 
-inline const char* isolation_sql(IsolationLevel level) {
-    switch (level) {
-        case IsolationLevel::ReadCommitted:
-            return "SET TRANSACTION ISOLATION LEVEL READ COMMITTED";
-        case IsolationLevel::RepeatableRead:
-            return "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ";
-        case IsolationLevel::Serializable:
-            return "SET TRANSACTION ISOLATION LEVEL SERIALIZABLE";
-    }
-    return "SET TRANSACTION ISOLATION LEVEL READ COMMITTED";
-}
-
-/**
- * @brief Connection pool for database connections
- */
-class ConnectionPool {
-private:
-    std::string connection_string_;
-    std::queue<std::unique_ptr<pqxx::connection>> available_connections_;
-    std::mutex pool_mutex_;
-    std::condition_variable cv_;
-    size_t pool_size_;
-    std::atomic<size_t> active_connections_{0};
-    std::chrono::milliseconds acquire_timeout_;
-    std::chrono::milliseconds statement_timeout_;
-
-    // Apply session-level guards to a freshly opened connection.
-    // statement_timeout is the only guard we set today, but this is the
-    // hook for adding lock_timeout, idle_in_transaction_session_timeout, etc.
-    void apply_session_guards(pqxx::connection& c) {
-        if (statement_timeout_.count() <= 0)
-            return;
-        try {
-            pqxx::nontransaction n(c);
-            n.exec("SET statement_timeout = " + std::to_string(statement_timeout_.count()));
-        } catch (const std::exception& e) {
-            // Non-fatal: a connection without statement_timeout is still
-            // usable; we just lose the per-query DoS guardrail.
-            spdlog::warn("Failed to apply statement_timeout: {}", e.what());
-        }
-    }
-
-public:
-    /// Re-apply the per-connection session guards (statement_timeout). Call after
-    /// code that mutated session state — e.g. a no-transaction migration that did
-    /// `SET statement_timeout = 0` — so the next borrower of this pooled
-    /// connection doesn't inherit the cleared timeout.
-    void reapply_session_guards(pqxx::connection& c) { apply_session_guards(c); }
-
-    /**
-     * @brief Construct connection pool
-     * @param conn_str PostgreSQL connection string
-     * @param size Number of connections in pool
-     * @param timeout Max time to wait for a free connection
-     * @param stmt_timeout Per-connection PostgreSQL statement_timeout. 0 disables.
-     */
-    ConnectionPool(const std::string& conn_str,
-                   size_t size = 10,
-                   std::chrono::milliseconds timeout = std::chrono::seconds(5),
-                   std::chrono::milliseconds stmt_timeout = std::chrono::milliseconds(0))
-        : connection_string_(conn_str), pool_size_(size), acquire_timeout_(timeout), statement_timeout_(stmt_timeout) {
-        try {
-            for (size_t i = 0; i < pool_size_; ++i) {
-                auto conn = std::make_unique<pqxx::connection>(connection_string_);
-                apply_session_guards(*conn);
-                available_connections_.push(std::move(conn));
-            }
-            spdlog::info(
-                "Database connection pool initialized with {} connections "
-                "(acquire_timeout={}ms, statement_timeout={}ms)",
-                pool_size_,
-                acquire_timeout_.count(),
-                statement_timeout_.count());
-        } catch (const std::exception& e) {
-            spdlog::error("Failed to initialize connection pool: {}", e.what());
-            throw;
-        }
-    }
-
-    /**
-     * @brief Acquire a connection from the pool.
-     * @details Three-way wait: take a queued connection, or — if total
-     *          live connections (queued + in-use) is still below pool_size —
-     *          create a fresh one on demand. The on-demand path lets the
-     *          pool self-heal after release() drops broken connections,
-     *          so a network blip can't permanently shrink the pool.
-     * @return Unique pointer to a usable connection
-     * @throws std::runtime_error if no connection is available within the timeout
-     */
-    std::unique_ptr<pqxx::connection> acquire() {
-        std::unique_lock<std::mutex> lock(pool_mutex_);
-
-        const auto can_proceed = [this] {
-            return !available_connections_.empty() ||
-                   (available_connections_.size() + active_connections_) < pool_size_;
-        };
-
-        if (!cv_.wait_for(lock, acquire_timeout_, can_proceed)) {
-            throw std::runtime_error(
-                "Timed out waiting for database connection from pool (size=" + std::to_string(pool_size_) +
-                ", active=" + std::to_string(active_connections_.load()) + ")");
-        }
-
-        if (!available_connections_.empty()) {
-            auto conn = std::move(available_connections_.front());
-            available_connections_.pop();
-            ++active_connections_;
-            return conn;
-        }
-
-        // Lazy-fill path: reserve the slot under the lock, then connect
-        // outside it so a slow handshake can't block other waiters.
-        ++active_connections_;
-        lock.unlock();
-        try {
-            auto conn = std::make_unique<pqxx::connection>(connection_string_);
-            apply_session_guards(*conn);
-            return conn;
-        } catch (...) {
-            std::lock_guard<std::mutex> relock(pool_mutex_);
-            --active_connections_;
-            cv_.notify_one();
-            throw;
-        }
-    }
-
-    /**
-     * @brief Release connection back to pool.
-     * @details Healthy connections go back on the queue. Broken ones are
-     *          dropped — the next acquire() will lazy-fill a replacement.
-     *          We deliberately do NOT reconnect synchronously here: a
-     *          slow handshake under the mutex blocked every other caller,
-     *          and a throwing reconnect used to permanently shrink the
-     *          pool until it deadlocked.
-     * @param conn Connection to release (may be null or closed)
-     */
-    void release(std::unique_ptr<pqxx::connection> conn) {
-        std::lock_guard<std::mutex> lock(pool_mutex_);
-
-        if (conn && conn->is_open()) {
-            available_connections_.push(std::move(conn));
-        }
-        // else: drop the bad connection silently. pool_size is the cap;
-        // acquire() will create a replacement on the next request.
-
-        --active_connections_;
-        cv_.notify_one();
-    }
-
-    size_t size() const { return pool_size_; }
-    size_t active_count() const { return active_connections_.load(); }
-
-    void shutdown() {
-        std::unique_lock<std::mutex> lock(pool_mutex_);
-        // Drain in-use connections before tearing down. A PooledConnection still
-        // alive on another thread calls pool->release() in its dtor; once
-        // DatabaseManager resets the pool's unique_ptr that would be a
-        // use-after-free. In the correct shutdown order (Drogon loop stopped,
-        // handlers finished) active is already 0 — the bounded wait is a safety
-        // net, not the happy path.
-        if (active_connections_.load() > 0) {
-            cv_.wait_for(lock, std::chrono::seconds(5), [this] { return active_connections_.load() == 0; });
-            if (active_connections_.load() > 0)
-                spdlog::warn("Database pool shutdown with {} connection(s) still in use — potential leak",
-                             active_connections_.load());
-        }
-        while (!available_connections_.empty()) {
-            available_connections_.pop();
-        }
-        spdlog::info("Database connection pool shut down");
-    }
-};
-
-/**
- * @brief RAII wrapper for connection pool
- */
-class PooledConnection {
-private:
-    std::unique_ptr<pqxx::connection> conn;
-    ConnectionPool* pool;
-
-public:
-    explicit PooledConnection(ConnectionPool& p) : pool(&p) { conn = pool->acquire(); }
-
-    ~PooledConnection() {
-        // Both guards: a moved-from instance has conn==null AND pool==null;
-        // checking both keeps the dtor correct even if the move invariant
-        // ever changes (release on a null pool would be a use-after-free).
-        if (conn && pool) {
-            pool->release(std::move(conn));
-        }
-    }
-
-    PooledConnection(const PooledConnection&) = delete;
-    PooledConnection& operator=(const PooledConnection&) = delete;
-
-    PooledConnection(PooledConnection&& other) noexcept : conn(std::move(other.conn)), pool(other.pool) {
-        other.pool = nullptr;
-    }
-
-    pqxx::connection& operator*() { return *conn; }
-    pqxx::connection* operator->() { return conn.get(); }
-    pqxx::connection* get() { return conn.get(); }
-};
+const char* isolation_sql(IsolationLevel level);
 
 /**
  * @brief Database manager with primary and replica support
@@ -444,48 +79,11 @@ public:
                     const std::vector<std::string>& replica_conns = {},
                     size_t pool_size = 10,
                     std::chrono::milliseconds acquire_timeout = std::chrono::seconds(5),
-                    std::chrono::milliseconds statement_timeout = std::chrono::milliseconds(0)) {
-        if (initialized_) {
-            throw std::runtime_error("Database already initialized");
-        }
+                    std::chrono::milliseconds statement_timeout = std::chrono::milliseconds(0));
 
-        primary_pool_ = std::make_unique<ConnectionPool>(primary_conn, pool_size, acquire_timeout, statement_timeout);
-        spdlog::info("Primary database pool initialized");
+    PooledConnection get_primary();
 
-        // Replicas are an OPTIONAL read optimization — a replica that is
-        // down/lagging at boot must not take the whole service with it
-        // (verified the hard way: a stopped replica container crash-looped
-        // the app even though the primary was healthy). Warn and continue;
-        // execute_read falls back to the primary.
-        for (const auto& replica_conn : replica_conns) {
-            try {
-                replica_pools_.push_back(
-                    std::make_unique<ConnectionPool>(replica_conn, pool_size, acquire_timeout, statement_timeout));
-            } catch (const std::exception& e) {
-                spdlog::warn("Replica pool unavailable — continuing without it (reads go to primary): {}", e.what());
-            }
-        }
-
-        if (!replica_pools_.empty()) {
-            spdlog::info("Initialized {} replica pool(s)", replica_pools_.size());
-        }
-
-        initialized_ = true;
-    }
-
-    PooledConnection get_primary() {
-        if (!initialized_ || !primary_pool_) {
-            throw std::runtime_error("Database not initialized");
-        }
-        return PooledConnection(*primary_pool_);
-    }
-
-    PooledConnection get_replica() {
-        if (!initialized_) {
-            throw std::runtime_error("Database not initialized");
-        }
-        return PooledConnection(pick_replica_pool_());
-    }
+    PooledConnection get_replica();
 
     /**
      * @brief Internal core: open a transaction of TxnT on the given pool and run @p func.
@@ -694,57 +292,18 @@ private:
         return func(*conn);
     }
 
-    ConnectionPool* primary_pool_or_throw_() {
-        if (!initialized_ || !primary_pool_)
-            throw std::runtime_error("Database not initialized");
-        return primary_pool_.get();
-    }
+    ConnectionPool* primary_pool_or_throw_();
 
-    ConnectionPool& replica_pool_or_throw_() {
-        if (!initialized_)
-            throw std::runtime_error("Database not initialized");
-        return pick_replica_pool_();
-    }
+    ConnectionPool& replica_pool_or_throw_();
 
     // Single source of truth for replica selection: round-robin across the
     // replica pools, falling back to the primary when none are configured.
-    ConnectionPool& pick_replica_pool_() {
-        if (replica_pools_.empty())
-            return *primary_pool_;
-        size_t idx = current_replica_.fetch_add(1, std::memory_order_relaxed) % replica_pools_.size();
-        return *replica_pools_[idx];
-    }
+    ConnectionPool& pick_replica_pool_();
 
 public:
-    virtual bool health_check() {
-        try {
-            auto conn = get_primary();
-            pqxx::nontransaction ntxn(*conn);
-            ntxn.exec("SELECT 1");
-            return true;
-        } catch (const std::exception& e) {
-            spdlog::error("Database health check failed: {}", e.what());
-            return false;
-        }
-    }
+    virtual bool health_check();
 
-    void shutdown() {
-        if (initialized_) {
-            spdlog::info("Shutting down database manager");
-
-            for (auto& replica : replica_pools_) {
-                replica->shutdown();
-            }
-            replica_pools_.clear();
-
-            if (primary_pool_) {
-                primary_pool_->shutdown();
-                primary_pool_.reset();
-            }
-
-            initialized_ = false;
-        }
-    }
+    void shutdown();
 
     virtual bool is_initialized() const { return initialized_; }
 
@@ -756,54 +315,18 @@ public:
     size_t primary_pool_active() const { return primary_pool_ ? primary_pool_->active_count() : 0; }
     size_t primary_pool_size() const { return primary_pool_ ? primary_pool_->size() : 0; }
     size_t replica_count() const { return replica_pools_.size(); }
-    size_t replica_pool_active() const {
-        size_t n = 0;
-        for (const auto& r : replica_pools_)
-            n += r->active_count();
-        return n;
-    }
-    size_t replica_pool_size() const {
-        size_t n = 0;
-        for (const auto& r : replica_pools_)
-            n += r->size();
-        return n;
-    }
+    size_t replica_pool_active() const;
+    size_t replica_pool_size() const;
 };
 
-/**
- * @brief Global database instance
- */
-inline std::unique_ptr<DatabaseManager> global_db = nullptr;
-
-inline void initialize(const std::string& primary_conn,
-                       const std::vector<std::string>& replica_conns = {},
-                       size_t pool_size = 10,
-                       std::chrono::milliseconds acquire_timeout = std::chrono::seconds(5),
-                       std::chrono::milliseconds statement_timeout = std::chrono::milliseconds(0)) {
-    if (global_db != nullptr) {
-        throw std::runtime_error("Database already initialized");
-    }
-    global_db = std::make_unique<DatabaseManager>();
-    global_db->initialize(primary_conn, replica_conns, pool_size, acquire_timeout, statement_timeout);
-}
-
-inline DatabaseManager& get() {
-    if (global_db == nullptr) {
-        throw std::runtime_error("Database not initialized");
-    }
-    return *global_db;
-}
-
-inline bool is_initialized() {
-    return global_db != nullptr && global_db->is_initialized();
-}
-
-inline void shutdown() {
-    if (global_db) {
-        global_db->shutdown();
-        global_db.reset();
-    }
-}
+void initialize(const std::string& primary_conn,
+                const std::vector<std::string>& replica_conns = {},
+                size_t pool_size = 10,
+                std::chrono::milliseconds acquire_timeout = std::chrono::seconds(5),
+                std::chrono::milliseconds statement_timeout = std::chrono::milliseconds(0));
+DatabaseManager& get();
+bool is_initialized();
+void shutdown();
 
 // ── Test seam ────────────────────────────────────────────────────────────────
 // Swap the global database for a fake (DatabaseManager subclass overriding
@@ -816,11 +339,7 @@ inline void shutdown() {
 // NOT cover with_primary_connection / with_replica_connection (raw
 // pqxx::connection — unfakeable without a server) or row data in results;
 // both need the Phase 2 de-inline of the row/result layer.
-inline void install_for_testing(std::unique_ptr<DatabaseManager> fake) {
-    global_db = std::move(fake);
-}
-inline void reset_for_testing() {
-    global_db.reset();
-}
+void install_for_testing(std::unique_ptr<DatabaseManager> fake);
+void reset_for_testing();
 
 }  // namespace Database
