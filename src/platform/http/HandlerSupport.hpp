@@ -72,6 +72,10 @@ inline bool with_repo_errors(const std::function<void(const drogon::HttpResponse
         cb(ErrorResponse::bad_request(e.code(), e.message()));
     } catch (const Repositories::ConflictError& e) {
         cb(ErrorResponse::conflict(e.code(), e.message()));
+    } catch (const Repositories::UnauthorizedError& e) {
+        cb(ErrorResponse::unauthorized(e.code(), e.message()));
+    } catch (const Repositories::UnavailableError& e) {
+        cb(ErrorResponse::service_unavailable(e.code(), e.message()));
     } catch (const Repositories::NotFoundError& e) {
         cb(ErrorResponse::not_found(e.resource()));
     } catch (const std::exception& e) {

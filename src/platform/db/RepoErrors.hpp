@@ -80,4 +80,34 @@ private:
     std::string message_;
 };
 
+/**
+ * @brief → 401. The caller's credentials or token do not prove who they are.
+ *        An empty @p message is left out of the response.
+ */
+struct UnauthorizedError : RepoError {
+    UnauthorizedError(std::string code, std::string message = "")
+        : RepoError(message.empty() ? code : message), code_(std::move(code)), message_(std::move(message)) {}
+    const std::string& code() const noexcept { return code_; }
+    const std::string& message() const noexcept { return message_; }
+
+private:
+    std::string code_;
+    std::string message_;
+};
+
+/**
+ * @brief → 503. The request is fine, but something the server needs is missing
+ *        or misconfigured.
+ */
+struct UnavailableError : RepoError {
+    UnavailableError(std::string code, std::string message = "")
+        : RepoError(message.empty() ? code : message), code_(std::move(code)), message_(std::move(message)) {}
+    const std::string& code() const noexcept { return code_; }
+    const std::string& message() const noexcept { return message_; }
+
+private:
+    std::string code_;
+    std::string message_;
+};
+
 }  // namespace Repositories

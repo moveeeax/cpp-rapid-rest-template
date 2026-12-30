@@ -1,0 +1,1 @@
+`auth` and `account` follow the admin slice: request parsers in `api/`, rules in `app/` (`Identity::SignIn`, `Account::SelfService`) against `Users::UserStore`, with unit tests that need no database or Redis. Routes and response codes are unchanged. `with_repo_errors` now also maps 401 and 503.

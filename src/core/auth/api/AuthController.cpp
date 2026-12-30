@@ -7,71 +7,49 @@
 
 #include "core/auth/api/AuthController.hpp"
 
-#include <cstdint>
-
 #include <spdlog/spdlog.h>
 
 #include <nlohmann/json.hpp>
 
-#include "core/users/data/RoleRepository.hpp"
-#include "core/users/data/UserRepository.hpp"
+#include "core/auth/api/AuthRequests.hpp"
 #include "core/users/emails/AccountEmails.hpp"
 #include "platform/cache/Cache.hpp"
 #include "platform/http/HandlerSupport.hpp"
 #include "platform/http/Validation.hpp"
 #include "platform/security/Audit.hpp"
-#include "platform/security/Jwt.hpp"
-#include "platform/security/Password.hpp"
+#include "platform/security/Auth.hpp"
 #include "platform/security/RateLimit.hpp"
 #include "platform/security/SessionStore.hpp"
-#include "platform/utils/Crypto.hpp"
 #include "platform/utils/ErrorResponse.hpp"
-#include "platform/utils/Time.hpp"
 
 namespace Api {
+
+namespace {
+
+HttpResponsePtr with_session_cookies(const json& body, const Identity::TokenPair& tokens) {
+    auto http = Response::ok(body);
+    Security::Auth::set_session_cookies(http, Security::Auth::get().config().cookies, tokens.access, tokens.refresh);
+    return http;
+}
+
+std::string refresh_token_of(const HttpRequestPtr& req) {
+    return Security::Auth::extract_refresh_token(req, Security::Auth::get().config().cookies);
+}
+
+}  // namespace
 
 void AuthController::registerUser(const HttpRequestPtr& req, std::function<void(const HttpResponsePtr&)>&& callback) {
     json body;
     if (!Validation::parse_body(req, body, callback))
         return;
     Validation::Errors errs;
-    Validation::require(errs, body, "email");
-    Validation::require(errs, body, "password");
-    Validation::email(errs, body, "email");
-    Validation::string_length(errs, body, "password", Validation::kPasswordMinLen, Validation::kPasswordMaxLen);
+    const auto request = parse_registration(body, errs);
     if (errs.any()) {
         callback(Validation::response_400(errs));
         return;
     }
-
-    const std::string email = body["email"].get<std::string>();
-    const std::string password = body["password"].get<std::string>();
-    const auto first_name = Validation::opt_string(body, "first_name");
-    const auto last_name = Validation::opt_string(body, "last_name");
-
-    Repositories::RoleRepository roles;
-    auto default_role = roles.find_default();
-    if (!default_role) {
-        spdlog::error("No default role in DB — run migrations / setup-dev");
-        callback(ErrorResponse::service_unavailable("misconfigured", "default role missing"));
-        return;
-    }
-
-    // with_repo_errors centralizes the DuplicateEmail->409 / *->500 mapping
-    // (was hand-rolled here, the exact drift the helper exists to prevent).
     with_repo_errors(callback, "register", [&] {
-        const std::string hash = Security::Password::hash(password);
-        Repositories::UserRepository users;
-        auto created = users.create(email, hash, first_name, last_name, default_role->id, /*confirmed=*/false);
-
-        // Attach the role we already loaded so to_json embeds it — no
-        // need to re-query the row we just inserted.
-        created.role = *default_role;
-        // Fire the confirmation email. AccountEmails handles token
-        // issuing + render + send; failures log but don't break
-        // registration (the user still has an account, they can hit
-        // /confirm-resend to retry).
-        Email::AccountEmails::send_confirm(created);
+        const auto created = sign_in_(req).register_user(request);
         callback(Response::created(
             {{"user", json(created)}, {"message", "Account created. Check your email for the confirmation link."}}));
     });
@@ -82,121 +60,29 @@ void AuthController::login(const HttpRequestPtr& req, std::function<void(const H
     if (!Validation::parse_body(req, body, callback))
         return;
     Validation::Errors errs;
-    // require_string, not require: a wrong-typed field ({"password": 123})
-    // would otherwise reach get<std::string>() and throw type_error.302 —
-    // a bare 500 on an unauthenticated endpoint instead of a 400.
-    Validation::require_string(errs, body, "email");
-    Validation::require_string(errs, body, "password");
+    const auto credentials = parse_credentials(body, errs);
     if (errs.any()) {
         callback(Validation::response_400(errs));
         return;
     }
-
-    const std::string email = body["email"].get<std::string>();
-    const std::string password = body["password"].get<std::string>();
-
-    Repositories::UserRepository users;
-    auto user = users.find_by_email(email);
-
-    // Equalize timing across user-exists vs not. A missing user (or one with
-    // no password hash) is verified against a fixed dummy hash so the ~90ms
-    // argon2 cost is always paid — otherwise the short-circuit was a timing
-    // oracle for user enumeration (argon2 is large enough to measure; DB
-    // latency does not mask it). The dummy hash is computed once.
-    static const std::string kDummyHash = Security::Password::hash("timing-equalizer-not-a-real-password");
-    const std::string& hash_to_check = (user && user->password_hash) ? *user->password_hash : kDummyHash;
-    const bool password_ok = Security::Password::verify(password, hash_to_check);
-
-    if (!user || !user->password_hash || !password_ok) {
-        // Audit the failed attempt so brute-force / credential-stuffing is
-        // visible in the trail (it wasn't before — only successful admin
-        // actions were recorded). No actor (unauthenticated); the attempted
-        // email + source IP are the investigation handles. Use the shared
-        // trusted-IP resolver (honors rate_limit.trust_proxy) — NOT a raw
-        // X-Real-IP read, which is client-spoofable when not behind a proxy.
-        const std::string ip = Security::RateLimit::client_ip(req);
-        Security::Audit::record(
-            /*actor_id=*/"", "auth.login_failed", "user", user ? user->id : "", {{"email", email}, {"ip", ip}});
-        // Single message for missing-user + bad-password to defeat enumeration.
-        callback(ErrorResponse::unauthorized("invalid_credentials", "Invalid email or password"));
-        return;
-    }
-
-    // Issue access + refresh, write refresh JTI to Redis for revocation.
-    auto session = mint_session(*user);
-    if (!session) {
-        callback(ErrorResponse::service_unavailable("session_unavailable", "Could not mint session"));
-        return;
-    }
-
-    auto http = Response::ok({{"user", json(*user)}});
-    Security::Auth::set_session_cookies(
-        http, Security::Auth::get().config().cookies, session->access, session->refresh);
-    callback(http);
+    with_repo_errors(callback, "login", [&] {
+        const auto session = sign_in_(req).login(credentials.email, credentials.password);
+        callback(with_session_cookies({{"user", json(session.user)}}, session.tokens));
+    });
 }
 
 void AuthController::logout(const HttpRequestPtr& req, std::function<void(const HttpResponsePtr&)>&& callback) {
-    const auto& cfg = Security::Auth::get().config();
-    const std::string refresh = Security::Auth::extract_refresh_token(req, cfg.cookies);
-    if (!refresh.empty())
-        revoke_refresh(cfg, refresh);
-
-    auto http = Response::ok({{"message", "logged out"}});
-    Security::Auth::set_session_cookies(http, cfg.cookies, "", "");
-    callback(http);
+    with_repo_errors(callback, "logout", [&] {
+        sign_in_(req).logout(refresh_token_of(req));
+        callback(with_session_cookies({{"message", "logged out"}}, {}));
+    });
 }
 
 void AuthController::refresh(const HttpRequestPtr& req, std::function<void(const HttpResponsePtr&)>&& callback) {
-    const auto& cfg = Security::Auth::get().config();
-    const std::string refresh = Security::Auth::extract_refresh_token(req, cfg.cookies);
-    if (refresh.empty()) {
-        callback(ErrorResponse::unauthorized("missing_refresh"));
-        return;
-    }
-
-    std::string err;
-    auto claims_opt = Security::Auth::verify_hs256_jwt(refresh, cfg.jwt_secret, err);
-    if (!claims_opt) {
-        callback(ErrorResponse::unauthorized(err));
-        return;
-    }
-    const auto& claims = *claims_opt;
-    if (claims.value("typ", "") != "refresh") {
-        callback(ErrorResponse::unauthorized("not_a_refresh"));
-        return;
-    }
-    const std::string sub = claims.value("sub", "");
-    const std::string jti = claims.value("jti", "");
-    if (sub.empty() || jti.empty()) {
-        callback(ErrorResponse::unauthorized("malformed_claims"));
-        return;
-    }
-
-    // Revocation check.
-    if (!is_refresh_live(cfg, jti)) {
-        callback(ErrorResponse::unauthorized("revoked"));
-        return;
-    }
-
-    Repositories::UserRepository users;
-    auto user = users.find(sub);
-    if (!user) {
-        // User deleted while session was active.
-        revoke_refresh(cfg, refresh);  // best effort
-        callback(ErrorResponse::unauthorized("user_gone"));
-        return;
-    }
-
-    // Rotate.
-    revoke_jti(cfg, jti);
-    auto session = mint_session(*user);
-    if (!session) {
-        callback(ErrorResponse::service_unavailable("session_unavailable"));
-        return;
-    }
-    auto http = Response::ok({{"user", *user}});
-    Security::Auth::set_session_cookies(http, cfg.cookies, session->access, session->refresh);
-    callback(http);
+    with_repo_errors(callback, "refresh", [&] {
+        const auto session = sign_in_(req).refresh(refresh_token_of(req));
+        callback(with_session_cookies({{"user", session.user}}, session.tokens));
+    });
 }
 
 void AuthController::me(const HttpRequestPtr& req, std::function<void(const HttpResponsePtr&)>&& callback) {
@@ -205,95 +91,37 @@ void AuthController::me(const HttpRequestPtr& req, std::function<void(const Http
         callback(ErrorResponse::unauthorized("missing_principal"));
         return;
     }
-    Repositories::UserRepository users;
-    auto user = users.find(principal->subject);
-    if (!user) {
-        callback(ErrorResponse::not_found("user"));
-        return;
-    }
-    callback(Response::ok({{"user", *user}}));
+    with_repo_errors(callback, "me", [&] {
+        callback(Response::ok({{"user", sign_in_(req).current_user(principal->subject)}}));
+    });
 }
 
-std::string AuthController::make_jti() {
-    return Utils::Crypto::random_hex(16);
-}
-
-std::optional<AuthController::Session> AuthController::mint_session(const Domain::User& user) {
-    const auto& cfg = Security::Auth::get().config();
-    if (cfg.jwt_secret.empty()) {
-        spdlog::error("mint_session: JWT_SECRET unset");
-        return std::nullopt;
-    }
-    const long now = Utils::Time::now_epoch_seconds();
-
-    // Roles claim — string array, even for a single role, so the
-    // existing AuthPrincipal extractor parses it consistently.
-    json roles_array = json::array();
-    if (user.role)
-        roles_array.push_back(user.role->name);
-
-    // Permissions bitmask in the JWT lets the request layer answer
-    // require_permission(...) without re-loading the user from DB.
-    // The bitmask matches Domain::Permission constants.
-    const std::uint32_t perm_bits = user.role ? user.role->permissions : 0u;
-
-    json access_claims = {
-        {"sub", user.id},
-        {"iat", now},
-        {"exp", now + cfg.cookies.access_ttl_sec},
-        {"typ", "access"},
-        {"confirmed", user.confirmed},
-        {"permissions", perm_bits},
-        {cfg.jwt_roles_claim, roles_array},
+Identity::SignIn AuthController::sign_in_(const HttpRequestPtr& req) {
+    const auto& config = Security::Auth::get().config();
+    Identity::Ports ports;
+    ports.record_session = [&config](const std::string& user_id, const std::string& jti, int ttl_sec) {
+        if (!Cache::is_initialized()) {
+            spdlog::warn("Cache not initialized — refresh revocation will not work");
+            return true;
+        }
+        return Security::Sessions::record(config.cookies, user_id, jti, ttl_sec);
     };
-    if (!cfg.jwt_issuer.empty())
-        access_claims["iss"] = cfg.jwt_issuer;
-    if (!cfg.jwt_audience.empty())
-        access_claims["aud"] = cfg.jwt_audience;
-
-    const std::string jti = make_jti();
-    json refresh_claims = {
-        {"sub", user.id},
-        {"iat", now},
-        {"exp", now + cfg.cookies.refresh_ttl_sec},
-        {"typ", "refresh"},
-        {"jti", jti},
+    ports.session_is_live = [&config](const std::string& jti) {
+        return Security::Sessions::is_live(config.cookies, jti);
     };
-
-    Session s;
-    s.access = Security::Auth::issue_hs256_jwt(access_claims, cfg.jwt_secret);
-    s.refresh = Security::Auth::issue_hs256_jwt(refresh_claims, cfg.jwt_secret);
-
-    // Track the JTI (live-marker + per-user index for revoke-all). Redis
-    // down → fail closed: a refresh we can't revoke is worse than a failed
-    // login. record() returns false on the live-marker write failure.
-    if (!Cache::is_initialized()) {
-        spdlog::warn("Cache not initialized — refresh revocation will not work");
-        return s;
-    }
-    if (!Security::Sessions::record(cfg.cookies, user.id, jti, cfg.cookies.refresh_ttl_sec)) {
-        spdlog::error("mint_session: failed to record refresh JTI — refusing to mint session");
-        return std::nullopt;
-    }
-    return s;
-}
-
-bool AuthController::is_refresh_live(const Security::Auth::AuthConfig& cfg, const std::string& jti) {
-    return Security::Sessions::is_live(cfg.cookies, jti);
-}
-
-void AuthController::revoke_jti(const Security::Auth::AuthConfig& cfg, const std::string& jti) {
-    Security::Sessions::revoke_jti(cfg.cookies, jti);
-}
-
-void AuthController::revoke_refresh(const Security::Auth::AuthConfig& cfg, const std::string& refresh_token) {
-    std::string err;
-    auto claims_opt = Security::Auth::verify_hs256_jwt(refresh_token, cfg.jwt_secret, err);
-    if (!claims_opt)
-        return;  // already invalid; nothing to revoke
-    const std::string jti = claims_opt->value("jti", "");
-    if (!jti.empty())
-        revoke_jti(cfg, jti);
+    ports.revoke_session = [&config](const std::string& jti) { Security::Sessions::revoke_jti(config.cookies, jti); };
+    ports.send_confirm = [](const Domain::User& user) { Email::AccountEmails::send_confirm(user); };
+    // The address and the source IP are what an investigation of credential
+    // stuffing has. client_ip honours rate_limit.trust_proxy; a raw X-Real-IP
+    // could be spoofed.
+    ports.login_failed = [req](const std::string& user_id, const std::string& email) {
+        Security::Audit::record(/*actor_id=*/"",
+                                "auth.login_failed",
+                                "user",
+                                user_id,
+                                {{"email", email}, {"ip", Security::RateLimit::client_ip(req)}});
+    };
+    return Identity::SignIn(users_, config, std::move(ports));
 }
 
 }  // namespace Api

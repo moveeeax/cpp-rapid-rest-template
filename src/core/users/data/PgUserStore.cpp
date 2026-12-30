@@ -20,6 +20,9 @@ public:
     std::optional<Domain::User> find(const std::string& id) override {
         return UserRepository::find_in(txn_, "u.id", id);
     }
+    std::optional<Domain::User> find_by_email(const std::string& email) override {
+        return UserRepository::find_in(txn_, "u.email", email);
+    }
     std::vector<Domain::User> list(int limit, int offset) override {
         auto rows = txn_.exec_params(
             std::string(UserRepository::kSelectWithRole) + "ORDER BY u.created_at DESC LIMIT $1 OFFSET $2",
@@ -40,6 +43,13 @@ public:
         UserRepository::update_in(txn_, id, p.email, p.role_id, p.first_name, p.last_name);
     }
     void remove(const std::string& id) override { UserRepository::remove_in(txn_, id); }
+    bool mark_confirmed(const std::string& id) override { return UserRepository::mark_confirmed_in(txn_, id); }
+    void set_password_hash(const std::string& id, const std::string& hash) override {
+        UserRepository::set_password_hash_in(txn_, id, hash);
+    }
+    bool redeem_invite(const std::string& id, const std::string& password_hash) override {
+        return UserRepository::redeem_invite_in(txn_, id, password_hash);
+    }
     void audit(const AuditNote& n) override {
         Security::Audit::record_in(txn_, n.actor_id, n.action, "user", n.user_id, n.details);
     }

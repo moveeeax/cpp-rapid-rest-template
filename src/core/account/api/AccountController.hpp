@@ -7,9 +7,8 @@
  * instead of HTML+flash. Token routes accept the token as a path
  * segment so links in emails Just Work without query-string mangling.
  *
- * All these handlers are intentionally minimal — render template,
- * issue Tokens, persist via UserRepository. No business logic beyond
- * what flask-base already specified.
+ * The handlers parse the request and answer; the rules are in
+ * core/account/app/SelfService.
  *
  * Declarations only — the handler bodies live in AccountController.cpp
  * (compiled once into app_core; ADR 0003 as amended 2026-08-22). The route
@@ -21,14 +20,14 @@
 #pragma once
 
 #include <functional>
-#include <optional>
 #include <string>
 
 #include <drogon/HttpController.h>
 
 #include <nlohmann/json_fwd.hpp>
 
-#include "core/users/domain/User.hpp"
+#include "core/account/app/SelfService.hpp"
+#include "core/users/data/PgUserStore.hpp"
 
 namespace Api {
 
@@ -119,50 +118,16 @@ public:
     // POST /api/account/change-password   (auth required)
     //
     // Body: { old_password, new_password }. Verifies the old password
-    // against the stored hash; updates the hash. Doesn't invalidate
-    // existing sessions — that's a deliberate trade-off matching
-    // flask-base. If you need session-rotation, mint a fresh refresh
-    // pair after the change.
+    // against the stored hash; updates the hash. Revokes every
+    // refresh session of the user.
     // ---------------------------------------------------------------------
     void changePassword(const HttpRequestPtr& req, std::function<void(const HttpResponsePtr&)>&& callback);
 
 private:
-    static const std::string& secret();
+    /// The use cases wired to PostgreSQL, Redis and the mail queue.
+    Account::SelfService self_service_();
 
-    /**
-     * @brief Parse the request body and validate its "new_password" field
-     *        (required + kPasswordMinLen..kPasswordMaxLen) — the shared
-     *        preamble of applyReset and joinFromInvite. Responds via
-     *        @p callback itself and returns nullopt on any failure.
-     */
-    static std::optional<json> parse_new_password_body(const HttpRequestPtr& req,
-                                                       std::function<void(const HttpResponsePtr&)>& callback);
-
-    /**
-     * @brief Load the user behind @p subject and verify @p password against its
-     *        stored hash — the shared preamble of requestChangeEmail and
-     *        changePassword. On a missing user/hash responds 401
-     *        invalid_credentials (no message); on a failed verify responds 401
-     *        invalid_credentials with @p wrong_password_message (the two
-     *        callers word it differently). Returns nullopt after responding.
-     */
-    static std::optional<Domain::User> verify_password_or_401(
-        const std::string& subject,
-        const std::string& password,
-        const std::string& wrong_password_message,
-        const std::function<void(const HttpResponsePtr&)>& callback);
-
-    /**
-     * @brief Atomically consume a one-shot token: returns true the FIRST time
-     *        this token is seen, false on every replay. DB-authoritative via the
-     *        used_tokens table (migration 002) + INSERT ... ON CONFLICT DO
-     *        NOTHING — so a captured token CANNOT be replayed during a Redis
-     *        outage the way the old cache-only nonce (fail-open) allowed.
-     *        Fail-CLOSED on a DB error (returns false): the guarded action needs
-     *        the DB anyway, so refusing the token is the safe choice. Never
-     *        throws — callers consume it outside with_repo_errors.
-     */
-    static bool consume_once(const std::string& token, int ttl_sec);
+    Users::PgUserUnitOfWork users_;
 };
 
 }  // namespace Api

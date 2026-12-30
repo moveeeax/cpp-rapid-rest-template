@@ -112,6 +112,14 @@ Per handler:
 7. **`callback(...)` exactly once on every path**, including early returns and
    the guard expansions.
 
+When a handler has rules (who may do what, tokens, side effects, order of
+steps), put them in the feature's `app/` folder: the controller parses with a
+`*Requests` function, calls the use case inside `with_repo_errors` and answers.
+The use case takes its storage as an interface and its outside effects as
+functions, so a unit test needs no database or Redis. Examples:
+`core/admin/app/UserAdmin`, `core/account/app/SelfService`,
+`core/auth/app/SignIn`. Plain owner-scoped CRUD stays in the controller.
+
 ## 5. Routes + OpenAPI
 
 - Include the controller from `src/app/Api.hpp`. There is no route list to edit:
