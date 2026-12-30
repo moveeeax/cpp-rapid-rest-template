@@ -222,47 +222,46 @@ protected:
         return webhook.receive({}, body);
     }
 
-    static std::string completed(const std::string& order_id, const std::string& value = "10.00"){
+    static std::string completed(const std::string& order_id, const std::string& value = "10.00") {
         return json{{"id", "evt-c"},
                     {"event_type", "PAYMENT.CAPTURE.COMPLETED"},
                     {"resource",
                      {{"id", "cap-" + order_id},
                       {"amount", {{"currency_code", "USD"}, {"value", value}}},
-                      {"supplementary_data", {{"related_ids", {{"order_id", order_id}}}}}}}}}
-        .dump();
-}
-
-static std::string
-refunded(const std::string& refund_id,
-         const std::string& href,
-         const std::string& value = "10.00",
-         const std::string& type = "PAYMENT.CAPTURE.REFUNDED") {
-    return json{{"id", "evt-r"},
-                {"event_type", type},
-                {"resource",
-                 {{"id", refund_id},
-                  {"amount", {{"currency_code", "USD"}, {"value", value}}},
-                  {"links", json::array({{{"rel", "up"}, {"href", href}}})}}}}
-        .dump();
-}
-
-template <typename Fn>
-static std::string error_code(Fn&& fn) {
-    try {
-        fn();
-    } catch (const Repositories::ValidationError& e) {
-        return e.code();
-    } catch (const Repositories::ConflictError& e) {
-        return e.code();
-    } catch (const Repositories::NotFoundError& e) {
-        return e.resource();
+                      {"supplementary_data", {{"related_ids", {{"order_id", order_id}}}}}}}}
+            .dump();
     }
-    return "";
-}
 
-std::string topup_error(const Billing::TopupRequest& request) {
-    return error_code([&] { checkout().topup("u", request, {"USD", "", ""}); });
-}
+    static std::string refunded(const std::string& refund_id,
+                                const std::string& href,
+                                const std::string& value = "10.00",
+                                const std::string& type = "PAYMENT.CAPTURE.REFUNDED") {
+        return json{{"id", "evt-r"},
+                    {"event_type", type},
+                    {"resource",
+                     {{"id", refund_id},
+                      {"amount", {{"currency_code", "USD"}, {"value", value}}},
+                      {"links", json::array({{{"rel", "up"}, {"href", href}}})}}}}
+            .dump();
+    }
+
+    template <typename Fn>
+    static std::string error_code(Fn&& fn) {
+        try {
+            fn();
+        } catch (const Repositories::ValidationError& e) {
+            return e.code();
+        } catch (const Repositories::ConflictError& e) {
+            return e.code();
+        } catch (const Repositories::NotFoundError& e) {
+            return e.resource();
+        }
+        return "";
+    }
+
+    std::string topup_error(const Billing::TopupRequest& request) {
+        return error_code([&] { checkout().topup("u", request, {"USD", "", ""}); });
+    }
 };
 
 // ── Top-up ───────────────────────────────────────────────────────────────
