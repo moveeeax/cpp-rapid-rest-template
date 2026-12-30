@@ -1,0 +1,1 @@
+The admin user routes are the reference slice: request parsing in `api/`, rules in `app/`, storage behind `Users::UserStore`. A change and its audit row now commit together, so a failed audit write fails the request. Each feature declares its own public paths, and `config.json` no longer repeats the default. The 409 for deleting a referenced user is now `user_has_records`.

@@ -5,8 +5,11 @@ import re
 
 from common import GateError, cpp_files, indented, read, require
 
-ENDPOINT_ROW = re.compile(r'"([A-Z]+)",\s*"(/[^"]*)"')
+REGEX_ROUTE = re.compile(r'ADD_METHOD_VIA_REGEX\(\s*[\w:]+\s*,\s*"([^"]+)\(\.\*\)"\s*,\s*([A-Za-z_:]+)')
+HANDLER_CALL = re.compile(r'registerHandler\(\s*"(/[^"]*)"')
 ROUTE_MACRO = re.compile(r'ADD_METHOD_TO\(\s*[\w:]+\s*,\s*"([^"]+)"\s*,\s*([A-Za-z_:]+)')
+# Swagger UI and the spec itself are not part of the API they describe.
+UNDOCUMENTED = ("/api/v1/docs", "/api/v1/openapi.yaml")
 HTTP_METHODS = ("get", "post", "put", "delete", "patch", "options", "head")
 
 
@@ -35,49 +38,47 @@ def _spec_operations(text):
     return operations
 
 
-def openapi_drift(root):
-    """Api::get_endpoints() and docs/openapi.yaml list the same operations."""
-    require(root, "src/app/Endpoints.hpp", "docs/openapi.yaml")
-    code = {_normalize(m, p) for m, p in ENDPOINT_ROW.findall(read(root / "src/app/Endpoints.hpp"))}
-    spec = _spec_operations(read(root / "docs/openapi.yaml"))
-    problems = []
-    if code - spec:
-        problems.append("✗ (method, path) tuples in Api::get_endpoints() but missing from openapi.yaml:\n"
-                        + indented(sorted(code - spec)))
-    if spec - code:
-        problems.append("✗ (method, path) tuples in openapi.yaml but not registered in Api::get_endpoints():\n"
-                        + indented(sorted(spec - code)))
-    if problems:
-        raise GateError("\n".join(problems))
-    return "✓ OpenAPI spec is in sync with Api::get_endpoints() (%d operations)" % len(code)
-
-
-def routes(root):
-    """Every ADD_METHOD_TO is in the registry, and every /api route is versioned."""
-    require(root, "src/app/Endpoints.hpp")
-
-    def key(method, path):
-        return "%s %s" % (method, re.sub(r"\{[^}]*\}", "{}", path))
-
-    rows = ENDPOINT_ROW.findall(read(root / "src/app/Endpoints.hpp"))
-    registry = {key(m, p) for m, p in rows}
+def _declared(root):
+    """(METHOD, path) of every ADD_METHOD_TO under src/."""
+    require(root, "src")
     declared = []
     for header in sorted((root / "src").rglob("*Controller.hpp")):
         declared += [(method.split("::")[-1].upper(), path) for path, method in ROUTE_MACRO.findall(read(header))]
+        declared += [(method.split("::")[-1].upper(), path + "{1}") for path, method in REGEX_ROUTE.findall(read(header))]
     if not declared:
         raise GateError("no ADD_METHOD_TO found under src/ — the gate would check nothing")
+    return declared
 
-    missing = [key(m, p) for m, p in declared if key(m, p) not in registry]
-    if missing:
-        raise GateError("\n".join("MISSING from Api::get_endpoints() (Endpoints.hpp): %s" % m for m in missing)
-                        + "\n\nAdd the missing route(s) to Api::get_endpoints() in src/app/Endpoints.hpp\n"
-                        "(method + path), or --print-routes and the OpenAPI drift check won't see them.")
-    paths = {p for _, p in declared} | {p for _, p in rows}
-    unversioned = sorted(p for p in paths if p.startswith("/api/") and not re.match(r"/api/v[0-9]+/", p))
+
+def openapi_drift(root):
+    """The controllers and docs/openapi.yaml list the same operations."""
+    require(root, "docs/openapi.yaml")
+    code = {_normalize(m, p) for m, p in _declared(root)}
+    # Documentation endpoints are registered as lambdas, not controller methods.
+    middleware = root / "src/platform/http/Middleware.cpp"
+    if middleware.is_file():
+        code |= {_normalize("get", p) for p in HANDLER_CALL.findall(read(middleware))}
+    spec = _spec_operations(read(root / "docs/openapi.yaml"))
+    undocumented = {_normalize("get", p) for p in UNDOCUMENTED}
+    problems = []
+    if code - spec - undocumented:
+        problems.append("✗ routes in the code but missing from openapi.yaml:\n"
+                        + indented(sorted(code - spec - undocumented)))
+    if spec - code:
+        problems.append("✗ operations in openapi.yaml that no controller serves:\n" + indented(sorted(spec - code)))
+    if problems:
+        raise GateError("\n".join(problems))
+    return "✓ OpenAPI spec is in sync with the controllers (%d operations)" % len(spec)
+
+
+def routes(root):
+    """Every /api route is versioned."""
+    declared = _declared(root)
+    unversioned = sorted({p for _, p in declared if p.startswith("/api/") and not re.match(r"/api/v[0-9]+/", p)})
     if unversioned:
         raise GateError("UNVERSIONED API route(s) — must be /api/v<N>/... (see docs/adr/0006-api-versioning.md):\n"
                         + indented(unversioned))
-    return "✓ routes registered: %d ADD_METHOD_TO in Api::get_endpoints(), all /api routes versioned" % len(declared)
+    return "✓ routes: %d declared, all /api routes versioned" % len(declared)
 
 
 def test_buckets(root):
@@ -102,6 +103,7 @@ def test_buckets(root):
 
 
 LAYER_ROOTS = ("app", "core", "modules", "platform")
+MODULE_LISTS = ("app/Api.hpp", "app/Features.cpp")
 
 
 def _unit_of(path):
@@ -139,6 +141,9 @@ def module_deps(root):
             if included == "version.hpp":  # generated from app/version.hpp.in
                 included = "app/version.hpp"
             seen += 1
+            if relative.startswith("app/") and included.startswith("modules/") and relative not in MODULE_LISTS:
+                problems.append('ERROR: src/%s includes "%s": only %s name modules, so that a module can be '
+                                "removed there" % (relative, included, " and ".join(MODULE_LISTS)))
             source, target = _unit_of(relative), _unit_of(included)
             if target is None:
                 problems.append('ERROR: src/%s includes "%s": write project includes from src/ '

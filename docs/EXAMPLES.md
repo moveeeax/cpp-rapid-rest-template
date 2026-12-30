@@ -11,7 +11,7 @@ read as the canonical pattern:
   `migrations/006_add_posts.sql`, `src/modules/content/domain/Post.hpp`,
   `src/modules/content/data/PostRepository.hpp`, `src/modules/content/api/PostsController.hpp`
 
-All routes are registered in `src/app/Endpoints.hpp`.
+Each controller declares its own routes; `--print-routes` lists them.
 
 **`src/modules/content/data/PostRepository.hpp` + `src/modules/content/api/PostsController.hpp` are
 the canonical, real-world CRUD example** — production code (CrudBase constants, `translate_sql`/`throw_on`, guards,
@@ -372,14 +372,11 @@ module), every handler opens with `if (!require_content_enabled(callback))
 return;` — see `PostsController` and
 `modules/content/Enabled.hpp`.
 
-Two wiring steps the drift checker holds you to:
+Two wiring steps:
 
 1. `#include` the controller from `src/app/Api.hpp` so Drogon picks it up.
-2. Add a row to `Api::get_endpoints()` in **`src/app/Endpoints.hpp`** (the
-   route registry, moved out of `Api.hpp`) and a matching path block in
-   `docs/openapi.yaml` — one row per `ADD_METHOD_TO`. Skip either and
-   the `openapi-drift` and `routes` gates
-   turn CI red.
+2. Add a path block per `ADD_METHOD_TO` to `docs/openapi.yaml`, or the
+   `openapi-drift` gate turns CI red.
 
 ---
 
@@ -444,5 +441,4 @@ keeps the intent explicit and works even if you drop the FK.)
 What **is** shipped and ready to read as the canonical pattern:
 `migrations/000`–`006`, the `domain/` folders of `src/core/` and `src/modules/content/`,
 their `data/` folders (+ `src/platform/db/CrudBase.hpp`),
-and their `api/` folders (routes in
-`src/app/Endpoints.hpp`).
+and their `api/` folders.

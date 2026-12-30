@@ -1,14 +1,5 @@
 import { Link } from 'react-router-dom';
-import {
-  Users,
-  UserPlus,
-  Shield,
-  ListChecks,
-  ScrollText,
-  FileText,
-  Image,
-  Wallet,
-} from 'lucide-react';
+import { Users, UserPlus, Shield, ListChecks, ScrollText } from 'lucide-react';
 
 import {
   Card,
@@ -17,11 +8,13 @@ import {
   CardHeader,
   CardTitle,
 } from '@/platform/components/ui/card';
+import { useModules } from '@/platform/lib/module';
 import { useMe } from '@/core/users/hooks/useMe';
 import { Permission, userCan } from '@/core/users/lib/permissions';
 
 export function AdminDashboardPage() {
   const me = useMe();
+  const modules = useModules();
   const canAudit = userCan(me.data, Permission.AuditRead);
   return (
     <div className="container mx-auto py-8 space-y-6">
@@ -66,37 +59,19 @@ export function AdminDashboardPage() {
             </CardHeader>
           </Card>
         </Link>
-        <Link to="/admin/posts">
-          <Card className="hover:bg-accent transition-colors h-full">
-            <CardHeader>
-              <FileText className="h-6 w-6 mb-2 text-muted-foreground" />
-              <CardTitle>Posts</CardTitle>
-              <CardDescription>
-                Blog posts for the public site: create, edit, publish.
-              </CardDescription>
-            </CardHeader>
-          </Card>
-        </Link>
-        <Link to="/admin/media">
-          <Card className="hover:bg-accent transition-colors h-full">
-            <CardHeader>
-              <Image className="h-6 w-6 mb-2 text-muted-foreground" />
-              <CardTitle>Media</CardTitle>
-              <CardDescription>Images uploaded from the post editor.</CardDescription>
-            </CardHeader>
-          </Card>
-        </Link>
-        <Link to="/admin/billing">
-          <Card className="hover:bg-accent transition-colors h-full">
-            <CardHeader>
-              <Wallet className="h-6 w-6 mb-2 text-muted-foreground" />
-              <CardTitle>Billing</CardTitle>
-              <CardDescription>
-                Packages, rate/bounds, payments and wallet adjustments.
-              </CardDescription>
-            </CardHeader>
-          </Card>
-        </Link>
+        {modules
+          .flatMap((m) => m.adminCards ?? [])
+          .map(({ to, title, description, icon: Icon }) => (
+            <Link key={to} to={to}>
+              <Card className="hover:bg-accent transition-colors h-full">
+                <CardHeader>
+                  <Icon className="h-6 w-6 mb-2 text-muted-foreground" />
+                  <CardTitle>{title}</CardTitle>
+                  <CardDescription>{description}</CardDescription>
+                </CardHeader>
+              </Card>
+            </Link>
+          ))}
         {canAudit && (
           <Link to="/admin/audit">
             <Card className="hover:bg-accent transition-colors h-full">

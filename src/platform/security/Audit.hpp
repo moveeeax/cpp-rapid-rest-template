@@ -23,6 +23,26 @@ namespace Security::Audit {
 
 using json = nlohmann::json;
 
+/// The INSERT alone, inside the caller's transaction. Throws, so the action
+/// and its trail commit or roll back together.
+template <typename Txn>
+void record_in(Txn& txn,
+               const std::string& actor_id,
+               const std::string& action,
+               const std::string& target_type,
+               const std::string& target_id,
+               const json& details = json::object()) {
+    std::optional<std::string> actor = actor_id.empty() ? std::nullopt : std::optional<std::string>{actor_id};
+    txn.exec_params(
+        "INSERT INTO audit_log (actor_id, action, target_type, target_id, details) "
+        "VALUES ($1, $2, $3, $4, $5::jsonb)",
+        actor,
+        action,
+        target_type,
+        target_id,
+        details.dump());
+}
+
 /**
  * @param actor_id  Acting principal's subject (uuid); empty → recorded as NULL.
  * @param action    Dotted verb, e.g. "user.create", "role.delete".
@@ -37,15 +57,7 @@ inline void record(const std::string& actor_id,
                    const json& details = json::object()) {
     try {
         Database::get().execute_write([&](auto& txn) {
-            std::optional<std::string> actor = actor_id.empty() ? std::nullopt : std::optional<std::string>{actor_id};
-            txn.exec_params(
-                "INSERT INTO audit_log (actor_id, action, target_type, target_id, details) "
-                "VALUES ($1, $2, $3, $4, $5::jsonb)",
-                actor,
-                action,
-                target_type,
-                target_id,
-                details.dump());
+            record_in(txn, actor_id, action, target_type, target_id, details);
             return 0;
         });
     } catch (const std::exception& e) {

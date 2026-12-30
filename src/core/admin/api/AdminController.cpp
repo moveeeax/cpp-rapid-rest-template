@@ -11,8 +11,8 @@
 
 #include <nlohmann/json.hpp>
 
+#include "core/admin/api/UserRequests.hpp"
 #include "core/users/data/RoleRepository.hpp"
-#include "core/users/data/UserRepository.hpp"
 #include "core/users/emails/AccountEmails.hpp"
 #include "platform/http/Guards.hpp"
 #include "platform/http/HandlerSupport.hpp"
@@ -20,7 +20,6 @@
 #include "platform/http/Validation.hpp"
 #include "platform/security/Audit.hpp"
 #include "platform/security/Auth.hpp"
-#include "platform/security/Password.hpp"
 #include "platform/utils/ErrorResponse.hpp"
 
 namespace Api {
@@ -30,10 +29,8 @@ void AdminController::listUsers(const HttpRequestPtr& req, std::function<void(co
     const auto page = parse_page_params(req, /*default_limit=*/50, /*max_limit=*/200);
 
     with_repo_errors(callback, "admin listUsers", [&] {
-        Repositories::UserRepository repo;
-        auto users = repo.list(page.limit, page.offset);
-        long total = repo.count();
-        callback(Response::paginated(to_json_array(users), total, page.limit, page.offset));
+        const auto result = Admin::UserAdmin(users_).list(page.limit, page.offset);
+        callback(Response::paginated(to_json_array(result.users), result.total, page.limit, page.offset));
     });
 }
 
@@ -43,34 +40,13 @@ void AdminController::createUser(const HttpRequestPtr& req, std::function<void(c
     if (!Validation::parse_body(req, body, callback))
         return;
     Validation::Errors errs;
-    Validation::require(errs, body, "email");
-    Validation::require(errs, body, "password");
-    Validation::email(errs, body, "email");
-    Validation::string_length(errs, body, "password", Validation::kPasswordMinLen, Validation::kPasswordMaxLen);
+    const auto request = parse_create_user(body, errs);
     if (errs.any()) {
         callback(Validation::response_400(errs));
         return;
     }
-    // role_id optional — defaults to "User" role.
-    auto role = resolve_role(body, "Role does not exist", callback);
-    if (!role)
-        return;
-
     with_repo_errors(callback, "admin createUser", [&] {
-        const std::string hash = Security::Password::hash(body["password"].get<std::string>());
-        // Admin-created users land already-confirmed by default —
-        // matches flask-base where /admin/new-user skips the email
-        // confirmation step.
-        Repositories::UserRepository users;
-        auto created = users.create(body["email"].get<std::string>(),
-                                    hash,
-                                    Validation::opt_string(body, "first_name"),
-                                    Validation::opt_string(body, "last_name"),
-                                    role->id,
-                                    /*confirmed=*/true);
-        // Attach the role we already loaded instead of re-querying.
-        created.role = *role;
-        Security::Audit::record(actor_of(req), "user.create", "user", created.id, {{"email", created.email}});
+        const auto created = Admin::UserAdmin(users_).create(actor_of(req), request);
         callback(Response::created({{"data", json(created)}}));
     });
 }
@@ -81,29 +57,14 @@ void AdminController::inviteUser(const HttpRequestPtr& req, std::function<void(c
     if (!Validation::parse_body(req, body, callback))
         return;
     Validation::Errors errs;
-    Validation::require(errs, body, "email");
-    Validation::email(errs, body, "email");
+    const auto request = parse_invite_user(body, errs);
     if (errs.any()) {
         callback(Validation::response_400(errs));
         return;
     }
-    auto role = resolve_role(body, /*invalid_message=*/"", callback);
-    if (!role)
-        return;
-
     with_repo_errors(callback, "admin inviteUser", [&] {
-        Repositories::UserRepository users;
-        // No password yet — they'll set one via the invite link.
-        auto created = users.create(body["email"].get<std::string>(),
-                                    std::nullopt,
-                                    Validation::opt_string(body, "first_name"),
-                                    Validation::opt_string(body, "last_name"),
-                                    role->id,
-                                    /*confirmed=*/false);
-        // Attach the role we already loaded instead of re-querying.
-        created.role = *role;
-        Email::AccountEmails::send_invite(created);
-        Security::Audit::record(actor_of(req), "user.invite", "user", created.id, {{"email", created.email}});
+        const auto created = Admin::UserAdmin(users_).invite(
+            actor_of(req), request, [](const Domain::User& user) { Email::AccountEmails::send_invite(user); });
         callback(Response::created({{"data", json(created)}, {"message", "Invitation sent"}}));
     });
 }
@@ -115,13 +76,8 @@ void AdminController::getUser(const HttpRequestPtr& req,
     if (!require_user_id(id, callback))
         return;
     with_repo_errors(callback, "admin getUser", [&] {
-        Repositories::UserRepository repo;
-        auto user = repo.find(id);
-        if (!user) {
-            callback(ErrorResponse::not_found("user"));
-            return;
-        }
-        callback(Response::ok({{"data", *user}}));
+        const auto user = Admin::UserAdmin(users_).get(id);
+        callback(Response::ok({{"data", user}}));
     });
 }
 
@@ -134,59 +90,15 @@ void AdminController::updateUser(const HttpRequestPtr& req,
     json body;
     if (!Validation::parse_body(req, body, callback))
         return;
-
-    // Self-protection: an admin can't change their own role away from
-    // admin (flask-base does the same check). Otherwise the very last
-    // admin can lock everyone out by accident.
-    auto principal = Security::Auth::principal_of(req);
-    const bool changing_self = principal && principal->subject == id;
-
-    Repositories::UserRepository users;
-
+    Validation::Errors errs;
+    const auto patch = parse_user_patch(body, errs);
+    if (errs.any()) {
+        callback(Validation::response_400(errs));
+        return;
+    }
     with_repo_errors(callback, "admin updateUser", [&] {
-        std::optional<std::string> new_email;
-        if (body.contains("email") && body["email"].is_string()) {
-            Validation::Errors e;
-            Validation::email(e, body, "email");
-            if (e.any()) {
-                callback(Validation::response_400(e));
-                return;
-            }
-            new_email = body["email"].get<std::string>();
-        }
-        std::optional<int> new_role_id;
-        if (body.contains("role_id") && body["role_id"].is_number_integer()) {
-            if (changing_self) {
-                callback(ErrorResponse::bad_request(
-                    "self_role_change", "You cannot change the role of your own account; ask another admin"));
-                return;
-            }
-            const int requested_role_id = body["role_id"].get<int>();
-            Repositories::RoleRepository roles;
-            if (!roles.find(requested_role_id)) {
-                callback(ErrorResponse::bad_request("invalid_role"));
-                return;
-            }
-            new_role_id = requested_role_id;
-        }
-        const auto first_name = Validation::opt_string(body, "first_name");
-        const auto last_name = Validation::opt_string(body, "last_name");
-
-        // One repository call → one transaction: a constraint failure
-        // (e.g. duplicate email) can't leave the role half-changed the
-        // way three sequential mutations could.
-        if (new_email || new_role_id || first_name || last_name) {
-            users.admin_update(id, new_email, new_role_id, first_name, last_name);
-        }
-        // Read from the primary so the echoed row reflects the write we
-        // just made — a lagging replica would return the pre-update values.
-        auto fresh = users.find(id, /*from_primary=*/true);
-        if (!fresh) {
-            callback(ErrorResponse::not_found("user"));
-            return;
-        }
-        Security::Audit::record(actor_of(req), "user.update", "user", id);
-        callback(Response::ok({{"data", *fresh}}));
+        const auto user = Admin::UserAdmin(users_).update(actor_of(req), id, patch);
+        callback(Response::ok({{"data", user}}));
     });
 }
 
@@ -196,17 +108,8 @@ void AdminController::deleteUser(const HttpRequestPtr& req,
     API_REQUIRE_ADMIN(req, callback);
     if (!require_user_id(id, callback))
         return;
-    // Self-protection — flask-base parity: app/admin/views.py
-    // delete_user explicitly refuses to delete current_user.
-    auto principal = Security::Auth::principal_of(req);
-    if (principal && principal->subject == id) {
-        callback(ErrorResponse::bad_request("self_delete", "You cannot delete your own account; ask another admin"));
-        return;
-    }
     with_repo_errors(callback, "admin deleteUser", [&] {
-        Repositories::UserRepository repo;
-        repo.remove(id);
-        Security::Audit::record(actor_of(req), "user.delete", "user", id);
+        Admin::UserAdmin(users_).remove(actor_of(req), id);
         callback(Response::ok({{"message", "User deleted"}}));
     });
 }
@@ -312,21 +215,6 @@ void AdminController::deleteRole(const HttpRequestPtr& req,
 std::string AdminController::actor_of(const HttpRequestPtr& req) {
     auto p = Security::Auth::principal_of(req);
     return p ? p->subject : std::string{};
-}
-
-std::optional<Domain::Role> AdminController::resolve_role(const json& body,
-                                                          const std::string& invalid_message,
-                                                          const std::function<void(const HttpResponsePtr&)>& callback) {
-    std::optional<int> requested_role_id;
-    if (body.contains("role_id") && body["role_id"].is_number_integer())
-        requested_role_id = body["role_id"].get<int>();
-    Repositories::RoleRepository roles;
-    auto role = requested_role_id ? roles.find(*requested_role_id) : roles.find_default();
-    if (!role) {
-        callback(ErrorResponse::bad_request("invalid_role", invalid_message));
-        return std::nullopt;
-    }
-    return role;
 }
 
 bool AdminController::require_user_id(const std::string& id,

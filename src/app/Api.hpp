@@ -2,7 +2,7 @@
  * @file Api.hpp
  * @brief API module aggregator: endpoint registry + controllers + middleware.
  * @details The layer is split so includers pay only for what they use:
- *            - Endpoints.hpp    — route registry (single source of truth)
+ *            - Routes.hpp       — the registered routes
  *            - RequestUtils.hpp — parse_int / clamp_int / pagination helpers
  *            - Guards.hpp       — handler-entry macros (admin / principal / jobs)
  *            - Middleware.hpp   — advice chain (declarations; the OTel glue
@@ -20,7 +20,7 @@
 
 #pragma once
 
-#include "app/Endpoints.hpp"
+#include "app/Routes.hpp"
 #include "platform/http/RequestUtils.hpp"
 
 // Controllers self-register with Drogon when their TU is compiled — pulling

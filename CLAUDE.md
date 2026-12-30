@@ -8,7 +8,7 @@ map of all documentation; `docs/CONVENTIONS.md` is the pattern reference.
 
 There are no code generators. Copy the closest existing feature
 (`src/modules/content/` is the worked CRUD example) and follow
-`docs/CONVENTIONS.md`; the gates below catch a missed registry.
+`docs/CONVENTIONS.md`; the gates below catch a missed step.
 
 - Migration: `migrations/NNN_<slug>.sql`, the next free number, idempotent.
 - Changelog entry: drop a fragment `changelog.d/<topic>.<type>.md` (type ∈
@@ -25,7 +25,7 @@ There are no code generators. Copy the closest existing feature
 ## Invariants the CI gates enforce
 
 1. **Route triple-sync:** every `ADD_METHOD_TO` in a controller must also
-   appear in `Api::get_endpoints()` (`src/app/Endpoints.hpp`) **and** in
+   appear in
    `docs/openapi.yaml`. The `openapi-drift` and
    `routes` gates fail CI on any mismatch. Response
    BODIES are checked too: the e2e bucket validates real responses against

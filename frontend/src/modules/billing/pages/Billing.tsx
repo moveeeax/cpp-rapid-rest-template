@@ -16,7 +16,7 @@ import { Label } from '@/platform/components/ui/label';
 import { useApiMutation } from '@/platform/hooks/useApiMutation';
 import { useErrorToast } from '@/platform/hooks/useErrorToast';
 import { api } from '@/platform/lib/api/client';
-import { qk } from '@/platform/lib/api/queryKeys';
+import { billingKeys } from '@/modules/billing/lib/queryKeys';
 import type { BillingPackage, PublicWalletEntry } from '@/platform/lib/api/types';
 import { creditsForAmount, dollarsToCents, formatCents } from '@/modules/billing/lib/money';
 
@@ -65,14 +65,14 @@ function fmtDate(iso: string): string {
 
 export function BillingPage() {
   const packagesQ = useQuery({
-    queryKey: qk.billing.packages(),
+    queryKey: billingKeys.packages(),
     queryFn: () => api.getJson('/api/v1/billing/packages'),
   });
 
   const [historyPage, setHistoryPage] = useState(1);
   const historyOffset = (historyPage - 1) * HISTORY_PER_PAGE;
   const walletQ = useQuery({
-    queryKey: qk.billing.wallet(historyPage),
+    queryKey: billingKeys.wallet(historyPage),
     queryFn: () =>
       api.getJson('/api/v1/billing/wallet', {
         query: { limit: HISTORY_PER_PAGE, offset: historyOffset },

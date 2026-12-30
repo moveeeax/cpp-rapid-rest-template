@@ -18,6 +18,7 @@
 
 #include "platform/config/Config.hpp"
 #include "platform/security/Jwt.hpp"
+#include "platform/security/PublicPaths.hpp"
 #include "platform/utils/ErrorResponse.hpp"
 #include "platform/utils/Strings.hpp"
 #include "platform/utils/Time.hpp"
@@ -162,10 +163,10 @@ AuthConfig load_config_from_global() {
     // api.public_paths is a FULL OVERRIDE of the built-in default;
     // api.public_paths_extra is ADDITIVE (appended to whichever base won).
     // The extra key exists because two deployments independently hit the same
-    // trap: a route added only to kDefaultPublicPathsCsv (content module, a
+    // trap: a route added only to the built-in default (content module, a
     // fork's PayPal webhook) 401'd everywhere the override key was set.
     std::string paths_csv =
-        c.get<std::string>("api.public_paths", "API_PUBLIC_PATHS", Utils::Strings::kDefaultPublicPathsCsv);
+        c.get<std::string>("api.public_paths", "API_PUBLIC_PATHS", PublicPaths::default_public_csv());
     std::string extra_csv = c.get<std::string>("api.public_paths_extra", "API_PUBLIC_PATHS_EXTRA", "");
     cfg.public_paths = Utils::Strings::merge_csv_sets(paths_csv, extra_csv);
 

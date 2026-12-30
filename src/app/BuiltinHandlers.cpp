@@ -13,7 +13,7 @@
 
 #include <nlohmann/json.hpp>
 
-#include "core/users/emails/AccountEmailWorker.hpp"
+#include "app/Features.hpp"
 #include "platform/jobs/Dispatcher.hpp"
 #include "platform/mail/GenericEmail.hpp"
 #include "platform/webhooks/Webhooks.hpp"
@@ -22,10 +22,10 @@ namespace Jobs {
 
 void register_builtin_handlers() {
     auto& d = Dispatcher::get();
-    // Account emails (confirm / reset / change-email / invite). Throws on
-    // render/SMTP failure → retried, then DLQ'd.
-    d.register_handler(Email::AccountEmails::kJobType,
-                       [](const json& payload) { return Email::AccountEmails::process_job(payload); });
+    for (const auto& feature : Features::all()) {
+        if (feature.register_jobs)
+            feature.register_jobs(d);
+    }
     // Generic ad-hoc email for any app code (not tied to account flows). Same
     // throw-on-failure → retry/DLQ contract.
     d.register_handler(Email::SendEmail::kJobType,

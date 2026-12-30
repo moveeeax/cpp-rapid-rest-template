@@ -1,0 +1,1 @@
+Features describe themselves (`Platform::Feature`, `FrontModule`), so a module is added or removed in one list per side (docs/MODULES.md). `src/app/Endpoints.hpp` is gone: `/` and `--print-routes` report what Drogon registered, without descriptions, and path parameters read `{1}`.

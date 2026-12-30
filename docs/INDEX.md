@@ -8,6 +8,7 @@ question instead of grepping the tree.
 
 | File | What's there |
 |---|---|
+| [`MODULES.md`](MODULES.md) | What a module declares, how to add and remove one |
 | [`../README.md`](../README.md) | Getting started, what's in the box, quickstart, repo layout |
 | [`../CONTRIBUTING.md`](../CONTRIBUTING.md) | Pre-commit setup, dev workflow, commit-message convention, release flow |
 | [`../SECURITY.md`](../SECURITY.md) | Disclosure policy + production-hardening checklist |

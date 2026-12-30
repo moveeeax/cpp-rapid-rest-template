@@ -269,7 +269,7 @@ following [`docs/CONVENTIONS.md`](docs/CONVENTIONS.md):
 2. **Domain struct and repository** for anything touching SQL, as in
    [`docs/EXAMPLES.md`](docs/EXAMPLES.md).
 3. **Controller**: include it in `src/app/Api.hpp`, add its routes to
-   `src/app/Endpoints.hpp` and `docs/openapi.yaml`.
+   `docs/openapi.yaml`.
 4. **`make dev`** — rebuilds and restarts just the app container (no full
    stack restart, Postgres volume stays put).
 5. **`make test`** — rebuilds the test image with the docker layer cache
@@ -366,11 +366,9 @@ invent it from scratch.
    ADD_METHOD_TO(MyController::listThings, "/api/v1/things", Get);
    METHOD_LIST_END
    ```
-2. Register the new route in `Api::get_endpoints()` in `src/app/Endpoints.hpp`
-   (the route registry, surfaced at `/`).
-3. Update `docs/openapi.yaml` — manually, and CI holds you to it:
-   `python3 scripts/gates openapi-drift` fails the pipeline on any
-   (method, path) mismatch between spec and `Api::get_endpoints()`.
+2. Include the controller from `src/app/Api.hpp` and describe the route in
+   `docs/openapi.yaml`. The `openapi-drift` gate fails on a `(method, path)`
+   mismatch between the spec and the controllers.
 4. If the endpoint mutates, validate inputs through `Api::Validation::*` and
    return errors via `Api::Validation::response_400(errs)` for bulk errors or
    `ErrorResponse::{bad_request,not_found,...}()` for single-shot.
@@ -479,7 +477,7 @@ src/                 four roots, rules in docs/adr/0008-feature-layout.md
   modules/           optional features, one folder each
     content/           posts, uploads, sitemap (the worked example)
     billing/
-  app/               main, worker, route registry (Endpoints.hpp), start-up
+  app/               main, worker, feature list, start-up
 
 tests/
   unit/          Pure C++ tests (no external services)

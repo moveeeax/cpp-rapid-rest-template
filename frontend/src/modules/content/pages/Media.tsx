@@ -11,7 +11,7 @@ import { useApiMutation } from '@/platform/hooks/useApiMutation';
 import { useErrorToast } from '@/platform/hooks/useErrorToast';
 import { usePagedQuery } from '@/platform/hooks/usePagedQuery';
 import { api } from '@/platform/lib/api/client';
-import { qk } from '@/platform/lib/api/queryKeys';
+import { contentKeys } from '@/modules/content/lib/queryKeys';
 
 const PER_PAGE = 50;
 
@@ -41,7 +41,7 @@ export function AdminMediaPage() {
   const [deleting, setDeleting] = useState<UploadItem | null>(null);
 
   const { data, isLoading, error, isPlaceholderData, page, setPage, totalPages } = usePagedQuery({
-    queryKey: qk.admin.media(),
+    queryKey: contentKeys.media(),
     queryFn: ({ limit, offset }) =>
       api.getJson<{ data: UploadItem[]; total: number }>('/api/v1/admin/uploads', {
         query: { limit, offset },
@@ -51,7 +51,7 @@ export function AdminMediaPage() {
 
   const remove = useApiMutation(
     (name: string) => api.deleteJson(`/api/v1/admin/uploads/${encodeURIComponent(name)}`),
-    { invalidate: [qk.admin.media()], onSuccess: () => setDeleting(null) },
+    { invalidate: [contentKeys.media()], onSuccess: () => setDeleting(null) },
   );
   useErrorToast(remove.error);
 

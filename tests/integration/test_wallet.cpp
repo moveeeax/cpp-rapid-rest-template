@@ -988,7 +988,7 @@ TEST_F(WalletTest, DeletingUserWithWalletHistoryIsBlocked) {
     auto result = Billing::credit_capture("ORDER-DEL-1", "CAPTURE-DEL-1", 1000, "USD");
     ASSERT_TRUE(result.credited);
 
-    EXPECT_THROW(users.remove(user_id), Repositories::UserHasBillingHistory);
+    EXPECT_THROW(users.remove(user_id), Repositories::UserHasRecords);
     // Not deleted — the typed error means the transaction rolled back cleanly.
     EXPECT_TRUE(users.find(user_id).has_value());
 }

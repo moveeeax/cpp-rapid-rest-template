@@ -17,11 +17,8 @@
 triple jobs.dlq_metric_refresh_sec JOBS_DLQ_METRIC_REFRESH_SEC
 triple jobs.queue_metric_refresh_sec JOBS_QUEUE_METRIC_REFRESH_SEC
 
-# The code default is Utils::Strings::kDefaultProtectedPathsCsv (the login/
-# register/refresh brute-force surface). AppConfig::get<std::string> returns
-# a present-but-empty string AS-IS (only non-string types fall back to the
-# default on ""), so a '${RATE_LIMIT_PROTECTED_PATHS:-}' placeholder in the
-# json would silently EMPTY the protected set — and duplicating the C++
-# constant into the json would recreate the api.public_paths full-override
-# footgun. Env-or-code-default only, on purpose.
+# Both defaults are assembled from the feature modules
+# (Platform::Feature::public_paths). A copy in the json would override them,
+# and a present-but-empty placeholder would empty the set. Env or code only.
+absent-json api.public_paths
 absent-json rate_limit.protected_paths
