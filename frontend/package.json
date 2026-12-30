@@ -11,7 +11,7 @@
     "format": "prettier --write \"src/**/*.{ts,tsx,css}\"",
     "format:check": "prettier --check \"src/**/*.{ts,tsx,css}\"",
     "typecheck": "tsc --noEmit",
-    "gen:api": "openapi-typescript ../docs/openapi.yaml -o src/lib/api/schema.gen.ts",
+    "gen:api": "openapi-typescript ../docs/openapi.yaml -o src/platform/lib/api/schema.gen.ts",
     "test": "vitest run",
     "test:watch": "vitest"
   },

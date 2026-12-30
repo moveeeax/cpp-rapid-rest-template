@@ -12,11 +12,11 @@
 
 #include <gtest/gtest.h>
 
-#include "database/Migrations.hpp"
-#include "jobs/Jobs.hpp"
-#include "messaging/Messaging.hpp"
-#include "repositories/SqlErrors.hpp"
-#include "tasks/Tasks.hpp"
+#include "platform/db/Migrations.hpp"
+#include "platform/db/SqlErrors.hpp"
+#include "platform/jobs/Jobs.hpp"
+#include "platform/messaging/Messaging.hpp"
+#include "platform/tasks/Tasks.hpp"
 
 namespace {
 

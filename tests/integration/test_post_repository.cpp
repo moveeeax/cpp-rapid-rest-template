@@ -9,8 +9,8 @@
 
 #include <gtest/gtest.h>
 
-#include "domain/Post.hpp"
-#include "repositories/PostRepository.hpp"
+#include "modules/content/data/PostRepository.hpp"
+#include "modules/content/domain/Post.hpp"
 #include "test_helpers.hpp"
 
 using json = nlohmann::json;

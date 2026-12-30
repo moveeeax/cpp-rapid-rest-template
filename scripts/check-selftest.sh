@@ -191,7 +191,7 @@ run_case() {
 # 1. A route registered in Api::get_endpoints() that the OpenAPI spec never
 #    heard of — the "added the endpoint, forgot the spec" drift.
 break_registry_ghost_route() {
-    python3 - "$1/src/api/Endpoints.hpp" <<'PY'
+    python3 - "$1/src/app/Endpoints.hpp" <<'PY'
 import sys
 path = sys.argv[1]
 anchor = '{"GET", "/api/v1/jobs", "List jobs"},'
@@ -230,7 +230,7 @@ PY
 # 3. A hand-written ADD_METHOD_TO the registry never saw: the route would
 #    work, invisibly to --print-routes and the OpenAPI drift check.
 break_rogue_controller_route() {
-    python3 - "$1/src/api/HealthController.hpp" <<'PY'
+    python3 - "$1/src/app/HealthController.hpp" <<'PY'
 import sys
 path = sys.argv[1]
 planted = 'ADD_METHOD_TO(HealthController::selftest_ghost, "/api/v1/selftest-ghost", Get);'
@@ -247,7 +247,7 @@ PY
 # 4. An unversioned /api route re-entering the registry — the ADR 0006
 #    violation the versioning lint exists to stop.
 break_unversioned_registry_row() {
-    python3 - "$1/src/api/Endpoints.hpp" <<'PY'
+    python3 - "$1/src/app/Endpoints.hpp" <<'PY'
 import sys
 path = sys.argv[1]
 anchor = '{"GET", "/api/v1/jobs", "List jobs"},'
@@ -457,17 +457,17 @@ with open(path, "w", encoding="utf-8") as fh:
 PY
 }
 
-# 13. The webhooks -> email include edge resurrected — the exact edge whose
-#     removal broke the email/jobs/webhooks cycle in the phase-1 hub split.
+# 13. A ring between two platform directories: webhooks already includes jobs,
+#     so jobs including webhooks closes it. Layer rules alone would allow both.
 break_module_dep_cycle_edge() {
-    python3 - "$1/src/webhooks/Webhooks.hpp" <<'PY'
+    python3 - "$1/src/platform/jobs/Jobs.hpp" <<'PY'
 import sys
 path = sys.argv[1]
-planted = '#include "email/Mailer.hpp"'
+planted = '#include "platform/webhooks/Webhooks.hpp"'
 with open(path, encoding="utf-8") as fh:
     text = fh.read()
 if planted in text:
-    sys.exit("break_module_dep_cycle_edge: %s already includes email/Mailer.hpp — "
+    sys.exit("break_module_dep_cycle_edge: %s already includes the webhooks header — "
              "the healthy tree is not healthy" % path)
 # Appended at EOF — never compiled, only grepped by the gate.
 with open(path, "a", encoding="utf-8") as fh:
@@ -479,14 +479,14 @@ PY
 #     that used to make every controller TU transitively pull Kafka/PayPal/
 #     OTel through Guards.hpp -> Core.hpp.
 break_module_dep_core_hub() {
-    python3 - "$1/src/api/Guards.hpp" <<'PY'
+    python3 - "$1/src/platform/http/Guards.hpp" <<'PY'
 import sys
 path = sys.argv[1]
-planted = '#include "core/Core.hpp"'
+planted = '#include "app/Core.hpp"'
 with open(path, encoding="utf-8") as fh:
     text = fh.read()
 if planted in text:
-    sys.exit("break_module_dep_core_hub: %s already includes core/Core.hpp — "
+    sys.exit("break_module_dep_core_hub: %s already includes app/Core.hpp — "
              "the healthy tree is not healthy" % path)
 with open(path, "a", encoding="utf-8") as fh:
     fh.write("\n// planted by scripts/check-selftest.sh\n" + planted + "\n")
@@ -497,7 +497,7 @@ PY
 #     never heard of — the "added the key, forgot the skeletons and docs"
 #     drift the config-sync gate exists to stop.
 break_config_unregistered_key() {
-    python3 - "$1/src/core/Core.cpp" <<'PY'
+    python3 - "$1/src/app/Core.cpp" <<'PY'
 import sys
 path = sys.argv[1]
 planted = 'cfg.get<int>("selftest.planted_key", "SELFTEST_PLANTED_KEY", 1);'
@@ -556,24 +556,24 @@ PY
 # the point: the selftest pins the gates to diagnostics a human can act on.
 
 run_case registry-ghost-route check-openapi-drift.sh break_registry_ghost_route \
-    "src/api/Endpoints.hpp docs/openapi.yaml" \
+    "src/app/Endpoints.hpp docs/openapi.yaml" \
     'missing from openapi.yaml' \
     'get /api/v1/selftest-ghost'
 
 run_case spec-method-flip check-openapi-drift.sh break_spec_method_flip \
-    "src/api/Endpoints.hpp docs/openapi.yaml" \
+    "src/app/Endpoints.hpp docs/openapi.yaml" \
     'missing from openapi.yaml' \
     'get /api/v1/jobs' \
     'not registered in Api::get_endpoints()' \
     'put /api/v1/jobs'
 
 run_case rogue-controller-route check-routes-registered.sh break_rogue_controller_route \
-    "src/api" \
+    "src" \
     'MISSING from Api::get_endpoints() (Endpoints.hpp): GET /api/v1/selftest-ghost' \
     'Add the missing route(s)'
 
 run_case unversioned-registry-row check-routes-registered.sh break_unversioned_registry_row \
-    "src/api" \
+    "src" \
     'UNVERSIONED API route(s)' \
     '/api/selftest-unversioned'
 
@@ -632,15 +632,14 @@ run_case helm-committed-jwt check-helm-render.sh break_helm_committed_jwt \
     'rendered Secret carries a committed credential (jwt-secret)'
 
 run_case module-dep-cycle-edge check-module-deps.sh break_module_dep_cycle_edge \
-    "src docs/module-deps.txt" \
-    'forbidden edge webhooks -> email' \
-    'src/webhooks/Webhooks.hpp' \
-    'utils/CurlInit.hpp'
+    "src" \
+    'include cycle between directories' \
+    'platform/webhooks'
 
 run_case module-dep-core-hub check-module-deps.sh break_module_dep_core_hub \
-    "src docs/module-deps.txt" \
-    'forbidden include of the composition root: src/api/Guards.hpp includes "core/Core.hpp"' \
-    'include "core/Modules.hpp"'
+    "src" \
+    'forbidden dependency platform -> app' \
+    'src/platform/http/Guards.hpp includes "app/Core.hpp"'
 
 run_case changelog-broken-fragment 'assemble-changelog.sh --check' break_changelog_fragment_type \
     "changelog.d" \

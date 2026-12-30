@@ -26,10 +26,10 @@
 
 #include <nlohmann/json.hpp>
 
-#include "api/AuthController.hpp"
-#include "database/Database.hpp"
-#include "repositories/UserRepository.hpp"
-#include "security/Password.hpp"
+#include "core/auth/api/AuthController.hpp"
+#include "core/users/data/UserRepository.hpp"
+#include "platform/db/Database.hpp"
+#include "platform/security/Password.hpp"
 #include "test_helpers.hpp"
 
 using json = nlohmann::json;

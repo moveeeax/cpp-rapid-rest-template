@@ -12,11 +12,11 @@
 
 #include <nlohmann/json.hpp>
 
-#include "api/ApiKeyController.hpp"
-#include "database/Database.hpp"
-#include "repositories/RoleRepository.hpp"
-#include "repositories/UserRepository.hpp"
-#include "security/ApiKeys.hpp"
+#include "core/account/api/ApiKeyController.hpp"
+#include "core/users/data/RoleRepository.hpp"
+#include "core/users/data/UserRepository.hpp"
+#include "platform/db/Database.hpp"
+#include "platform/security/ApiKeys.hpp"
 #include "test_helpers.hpp"
 
 using namespace drogon;

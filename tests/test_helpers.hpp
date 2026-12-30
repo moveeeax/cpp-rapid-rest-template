@@ -15,17 +15,18 @@
 
 #include <nlohmann/json.hpp>
 
-#include "cache/Cache.hpp"
-#include "core/Core.hpp"
-#include "database/Database.hpp"
-#include "database/Migrations.hpp"
-#include "jobs/Jobs.hpp"
-#include "messaging/Messaging.hpp"
-#include "observability/Observability.hpp"
-#include "security/Auth.hpp"
-#include "tasks/Tasks.hpp"
-#include "utils/Config.hpp"
-#include "utils/Retry.hpp"
+#include "app/Core.hpp"
+#include "platform/cache/Cache.hpp"
+#include "platform/config/Config.hpp"
+#include "platform/db/Database.hpp"
+#include "platform/db/Migrations.hpp"
+#include "platform/jobs/Jobs.hpp"
+#include "platform/lifecycle/Shutdown.hpp"
+#include "platform/messaging/Messaging.hpp"
+#include "platform/observability/Observability.hpp"
+#include "platform/security/Auth.hpp"
+#include "platform/tasks/Tasks.hpp"
+#include "platform/utils/Retry.hpp"
 
 namespace TestHelpers {
 
@@ -105,7 +106,7 @@ inline int next_metrics_port() {
  * Nothing under test scrapes the exposer: /metrics is served ONLY by the
  * exposer itself (no Drogon route), so no test loses coverage. The exposer
  * bind path stays covered directly, on a real port, by
- * tests/unit/test_observability.cpp. src/main.cpp does the same thing for
+ * tests/unit/test_observability.cpp. src/app/main.cpp does the same thing for
  * CLI subcommands (`setenv("METRICS_ADDRESS", "")`).
  *
  * `auth.mode` is jwt (with kTestJwtSecret) rather than "none": with mode

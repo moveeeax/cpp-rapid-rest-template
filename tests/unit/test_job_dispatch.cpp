@@ -1,7 +1,7 @@
 /**
  * @file test_job_dispatch.cpp
  * @brief Unit tests for Jobs::Dispatcher — the job-type→handler
- *        registry extracted from worker_main.cpp. Pure logic: no Postgres/Redis,
+ *        registry extracted from app/worker_main.cpp. Pure logic: no Postgres/Redis,
  *        so it lives in the unit bucket and exercises the dispatch + unknown-type
  *        path that the old in-.cpp if-ladder left untestable.
  */
@@ -13,10 +13,10 @@
 
 #include <nlohmann/json.hpp>
 
-#include "email/AccountEmailWorker.hpp"  // Email::AccountEmails::kJobType
-#include "jobs/BuiltinHandlers.hpp"
-#include "jobs/Dispatcher.hpp"
-#include "jobs/Job.hpp"
+#include "app/BuiltinHandlers.hpp"
+#include "core/users/emails/AccountEmailWorker.hpp"  // Email::AccountEmails::kJobType
+#include "platform/jobs/Dispatcher.hpp"
+#include "platform/jobs/Job.hpp"
 
 using nlohmann::json;
 
@@ -72,7 +72,7 @@ TEST(JobDispatchTest, BuiltinHandlersAreRegistered) {
     // Guards the if-ladder→Dispatcher refactor: dropping/renaming a built-in
     // (esp. account_email) would silently dead-letter real jobs with no other
     // failing test. register_builtin_handlers() was extracted from
-    // worker_main.cpp into the jobs module for exactly this reason.
+    // app/worker_main.cpp into the jobs module for exactly this reason.
     Jobs::register_builtin_handlers();
     auto& d = Jobs::Dispatcher::get();
     EXPECT_TRUE(d.has_handler(Email::AccountEmails::kJobType));

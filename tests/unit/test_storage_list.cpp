@@ -8,7 +8,7 @@
 
 #include <gtest/gtest.h>
 
-#include "storage/Storage.hpp"
+#include "platform/storage/Storage.hpp"
 
 TEST(StorageList, LocalListsPrefixOnly) {
     const auto root = std::filesystem::temp_directory_path() / "storage-list-test";

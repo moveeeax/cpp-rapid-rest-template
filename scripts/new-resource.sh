@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 #
 # Scaffold a full CRUD domain resource end to end, following docs/CONVENTIONS.md:
-#   - src/domain/<Entity>.hpp            (struct + from_row + to_json)
-#   - src/repositories/<Entity>Repository.hpp  (typed exceptions + find/list/count/create/remove)
-#   - src/api/<Entity>sController.hpp     (list/create/get/delete, with_repo_errors)
-#   - wires the #include into src/api/Api.hpp
-#   - adds the routes to Api::get_endpoints() in src/api/Endpoints.hpp
+#   - src/modules/<entities>/domain/<Entity>.hpp            (struct + from_row + to_json)
+#   - src/modules/<entities>/data/<Entity>Repository.hpp  (typed exceptions + find/list/count/create/remove)
+#   - src/modules/<entities>/api/<Entity>sController.hpp     (list/create/get/delete, with_repo_errors)
+#   - wires the #include into src/app/Api.hpp
+#   - adds the routes to Api::get_endpoints() in src/app/Endpoints.hpp
 #   - appends a path + schema block to docs/openapi.yaml
 #   - tests/integration/test_<entity>.cpp     (Postgres/Redis-backed flow)
 #   - tests/unit/test_<entity>_domain.cpp     (serialization; runs WITHOUT infra)
@@ -76,8 +76,8 @@ fi
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 
-if [[ $ORG_SCOPED -eq 1 && ! -e "$ROOT/src/tenancy/OrgScoped.hpp" ]]; then
-    echo "ERROR: --org-scoped requires the orgs starter kit (src/tenancy/ is missing)." >&2
+if [[ $ORG_SCOPED -eq 1 && ! -e "$ROOT/src/core/users/tenancy/OrgScoped.hpp" ]]; then
+    echo "ERROR: --org-scoped requires the orgs starter kit (src/core/users/tenancy/ is missing)." >&2
     echo "       Run ./scripts/add-orgs.sh first — it installs Tenancy::OrgCrudBase, the" >&2
     echo "       org guards, the organizations/org_members tables and the org API." >&2
     exit 2
@@ -92,13 +92,16 @@ API_PREFIX="/api/${API_VERSION}"
 ROUTE="${API_PREFIX}/${PLURAL}"
 CONTROLLER="${ENTITY}sController"
 
-DOMAIN_FILE="$ROOT/src/domain/${ENTITY}.hpp"
-REPO_FILE="$ROOT/src/repositories/${ENTITY}Repository.hpp"
-CTRL_FILE="$ROOT/src/api/${CONTROLLER}.hpp"
+MODULE_DIR="$ROOT/src/modules/${PLURAL}"
+ORG_GUARDS_INCLUDE=""
+[[ $ORG_SCOPED -eq 1 ]] && ORG_GUARDS_INCLUDE='#include "core/users/tenancy/OrgGuards.hpp"'
+DOMAIN_FILE="$MODULE_DIR/domain/${ENTITY}.hpp"
+REPO_FILE="$MODULE_DIR/data/${ENTITY}Repository.hpp"
+CTRL_FILE="$MODULE_DIR/api/${CONTROLLER}.hpp"
 TEST_FILE="$ROOT/tests/integration/test_${LOWER}.cpp"
 UNIT_TEST_FILE="$ROOT/tests/unit/test_${LOWER}_domain.cpp"
-API_HPP="$ROOT/src/api/Api.hpp"
-ENDPOINTS_HPP="$ROOT/src/api/Endpoints.hpp"
+API_HPP="$ROOT/src/app/Api.hpp"
+ENDPOINTS_HPP="$ROOT/src/app/Endpoints.hpp"
 OPENAPI="$ROOT/docs/openapi.yaml"
 
 for f in "$DOMAIN_FILE" "$REPO_FILE" "$CTRL_FILE"; do
@@ -107,6 +110,7 @@ for f in "$DOMAIN_FILE" "$REPO_FILE" "$CTRL_FILE"; do
         exit 1
     fi
 done
+mkdir -p "$MODULE_DIR/domain" "$MODULE_DIR/data" "$MODULE_DIR/api"
 
 # ── Per-resource fragments, toggled by --owned / --org-scoped ────────────
 # Literal $1/$2 inside these values are NOT re-expanded by the <<EOF heredocs
@@ -123,7 +127,7 @@ if [[ $ORG_SCOPED -eq 1 ]]; then
     REPO_KOWNER="    static constexpr const char* kOrgColumn = \"org_id\";
 "
     REPO_BASE="Tenancy::OrgCrudBase<${ENTITY}Repository, Domain::${ENTITY}, std::string>"
-    REPO_BASE_INCLUDE="#include \"tenancy/OrgScoped.hpp\""
+    REPO_BASE_INCLUDE="#include \"core/users/tenancy/OrgScoped.hpp\""
     REPO_CREATE_SIG="create(const std::string& name, const std::string& org_id)"
     REPO_CREATE_SQL="INSERT INTO ${PLURAL} (name, org_id) VALUES (\$1, \$2) RETURNING "
     REPO_CREATE_ARGS="name, org_id"
@@ -133,7 +137,7 @@ if [[ $ORG_SCOPED -eq 1 ]]; then
     # The guard PAIR: bind the org context (403 fail-closed without a live
     # membership behind the org claim), then check the tenant-role matrix.
     # Deny-by-default: until you add a "${PLURAL}" row to
-    # src/tenancy/OrgPermissions.hpp kMatrix, every request 403s.
+    # src/core/users/tenancy/OrgPermissions.hpp kMatrix, every request 403s.
     CTRL_GUARD_READ="API_REQUIRE_ORG(req, callback, ctx);
         API_REQUIRE_ORG_PERM(callback, ctx, \"${PLURAL}\", Tenancy::OrgPerm::Action::kRead);"
     CTRL_GUARD_WRITE="API_REQUIRE_ORG(req, callback, ctx);
@@ -169,7 +173,7 @@ elif [[ $OWNED -eq 1 ]]; then
     REPO_KOWNER="    static constexpr const char* kOwnerColumn = \"owner_id\";
 "
     REPO_BASE="CrudBase<${ENTITY}Repository, Domain::${ENTITY}, std::string>"
-    REPO_BASE_INCLUDE="#include \"repositories/CrudBase.hpp\""
+    REPO_BASE_INCLUDE="#include \"platform/db/CrudBase.hpp\""
     REPO_CREATE_SIG="create(const std::string& name, const std::string& owner_id)"
     REPO_CREATE_SQL="INSERT INTO ${PLURAL} (name, owner_id) VALUES (\$1, \$2) RETURNING "
     REPO_CREATE_ARGS="name, owner_id"
@@ -203,7 +207,7 @@ else
     REPO_COLUMNS="id, name, created_at"
     REPO_KOWNER=""
     REPO_BASE="CrudBase<${ENTITY}Repository, Domain::${ENTITY}, std::string>"
-    REPO_BASE_INCLUDE="#include \"repositories/CrudBase.hpp\""
+    REPO_BASE_INCLUDE="#include \"platform/db/CrudBase.hpp\""
     REPO_CREATE_SIG="create(const std::string& name)"
     REPO_CREATE_SQL="INSERT INTO ${PLURAL} (name) VALUES (\$1) RETURNING "
     REPO_CREATE_ARGS="name"
@@ -295,11 +299,11 @@ cat >"$REPO_FILE" <<EOF
 
 #include <pqxx/pqxx>
 
-#include "database/Database.hpp"
-#include "domain/${ENTITY}.hpp"
+#include "platform/db/Database.hpp"
+#include "modules/${PLURAL}/domain/${ENTITY}.hpp"
 ${REPO_BASE_INCLUDE}
-#include "repositories/RepoErrors.hpp"
-#include "repositories/SqlErrors.hpp"
+#include "platform/db/RepoErrors.hpp"
+#include "platform/db/SqlErrors.hpp"
 
 namespace Repositories {
 
@@ -363,13 +367,14 @@ cat >"$CTRL_FILE" <<EOF
 
 #include <nlohmann/json.hpp>
 
-#include "api/Guards.hpp"
-#include "api/HandlerSupport.hpp"
-#include "api/RequestUtils.hpp"
-#include "api/Validation.hpp"
-#include "domain/${ENTITY}.hpp"
-#include "repositories/${ENTITY}Repository.hpp"
-#include "utils/ErrorResponse.hpp"
+#include "platform/http/Guards.hpp"
+${ORG_GUARDS_INCLUDE}
+#include "platform/http/HandlerSupport.hpp"
+#include "platform/http/RequestUtils.hpp"
+#include "platform/http/Validation.hpp"
+#include "modules/${PLURAL}/domain/${ENTITY}.hpp"
+#include "modules/${PLURAL}/data/${ENTITY}Repository.hpp"
+#include "platform/utils/ErrorResponse.hpp"
 
 namespace Api {
 
@@ -450,9 +455,9 @@ EOF
 echo "==> Created $CTRL_FILE"
 
 # ── 4. Wire #include into Api.hpp ───────────────────────────────────────
-if ! grep -q "#include \"api/${CONTROLLER}.hpp\"" "$API_HPP"; then
-    awk -v inc="#include \"api/${CONTROLLER}.hpp\"" '
-        /#include "api\/JobsController.hpp"/ { print; print inc; next }
+if ! grep -q "#include \"modules/${PLURAL}/api/${CONTROLLER}.hpp\"" "$API_HPP"; then
+    awk -v inc="#include \"modules/${PLURAL}/api/${CONTROLLER}.hpp\"" '
+        /#include "core\/admin\/api\/JobsController.hpp"/ { print; print inc; next }
         { print }
     ' "$API_HPP" >"$API_HPP.tmp" && mv "$API_HPP.tmp" "$API_HPP"
     echo "==> Added #include to $API_HPP"
@@ -549,7 +554,7 @@ if [[ ! -e "$TEST_FILE" ]]; then
 
 #include <nlohmann/json.hpp>
 
-#include "api/${CONTROLLER}.hpp"
+#include "modules/${PLURAL}/api/${CONTROLLER}.hpp"
 #include "test_fixtures.hpp"
 #include "test_helpers.hpp"
 
@@ -596,7 +601,7 @@ if [[ ! -e "$UNIT_TEST_FILE" ]]; then
 
 #include <nlohmann/json.hpp>
 
-#include "domain/${ENTITY}.hpp"
+#include "modules/${PLURAL}/domain/${ENTITY}.hpp"
 
 using json = nlohmann::json;
 
@@ -653,13 +658,13 @@ fi
 cat <<EOF
 
 Done. Next steps (manual):
-  1. Edit src/domain/${ENTITY}.hpp + ${ENTITY}Repository.hpp for your real
+  1. Edit src/modules/${PLURAL}/domain/ and data/ for your real
      columns, then mirror them in the generated migration (the table ships
      with the stub {id, name, created_at, updated_at} shape).
   2. Nothing to register: tests/integration/ is globbed by directory, so the
      new suite compiles as-is. ./scripts/check-test-buckets.sh just verifies it
      sits in the right bucket (no name clash with a unit suite).
-  3. Frontend: types via 'make frontend-gen-api', page under src/pages/admin/.
+  3. Frontend: types via 'make frontend-gen-api', page under frontend/src/modules/${PLURAL}/pages/.
   4. Verify:  ./scripts/check-openapi-drift.sh  &&  make test
 EOF
 
@@ -677,7 +682,7 @@ if [[ $ORG_SCOPED -eq 1 ]]; then
   --org-scoped notes:
    * PERMISSION MATRIX (required, deny-by-default): the generated handlers gate
      with API_REQUIRE_ORG_PERM(..., "${PLURAL}", ...). Until you add a
-     '${PLURAL}' row to kMatrix in src/tenancy/OrgPermissions.hpp (and mirror
+     '${PLURAL}' row to kMatrix in src/core/users/tenancy/OrgPermissions.hpp (and mirror
      it in kAllResources in tests/unit/test_org_permissions.cpp), EVERY request
      — including reads — answers 403 org_role_denied.
    * The table has a FK org_id -> organizations(id) ON DELETE CASCADE; deleting

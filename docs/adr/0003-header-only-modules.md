@@ -1,6 +1,6 @@
 # 0003 — Header-only module layout
 
-**Status:** Accepted
+**Status:** Accepted. Paths below predate [0008](0008-feature-layout.md).
 
 ## Context
 

@@ -10,8 +10,8 @@
 *                               @OWNER
 
 # Security-sensitive areas — point at a security team once you have one.
-src/security/                   @OWNER
-src/api/Api.hpp                 @OWNER
+src/platform/security/          @OWNER
+src/app/Api.hpp                 @OWNER
 
 # Infrastructure.
 docker/                         @OWNER

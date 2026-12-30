@@ -15,9 +15,9 @@
 
 #include <gtest/gtest.h>
 
-#include "billing/PayPalClient.hpp"
+#include "modules/billing/paypal/PayPalClient.hpp"
+#include "platform/config/Config.hpp"
 #include "test_helpers.hpp"
-#include "utils/Config.hpp"
 
 namespace {
 

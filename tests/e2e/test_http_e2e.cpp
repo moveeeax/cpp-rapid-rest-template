@@ -30,12 +30,12 @@
 
 #include <nlohmann/json.hpp>
 
-#include "api/Api.hpp"
-#include "core/Core.hpp"
-#include "domain/Role.hpp"
+#include "app/Api.hpp"
+#include "app/Core.hpp"
+#include "core/users/domain/Role.hpp"
 #include "openapi_check.hpp"
-#include "security/Auth.hpp"
-#include "security/Jwt.hpp"
+#include "platform/security/Auth.hpp"
+#include "platform/security/Jwt.hpp"
 #include "test_helpers.hpp"
 
 using json = nlohmann::json;

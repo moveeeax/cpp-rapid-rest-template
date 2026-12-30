@@ -7,20 +7,13 @@
 # at any time BEFORE you build on the module.
 #
 # What it does, kept in lock-step with the triple-sync CI gates:
-#   1. Deletes the module's own files: controllers (+ .cpp bodies), domain
-#      struct, repository, src/storage/, migration 006_add_posts.sql, the
-#      module's unit/integration tests, the admin SPA pages.
+#   1. Deletes src/modules/content/, src/platform/storage/, the module's
+#      frontend folder, migration 006_add_posts.sql and its tests.
 #   2. Strips every `init-project:content:start` … `init-project:content:end`
-#      marker block from the shared files (Guards/Modules/Strings, e2e +
-#      config tests, helm charts, nginx configs, docs/CONFIG.md, SPA
-#      manifest/queryKeys/Dashboard, docker envs).
-#   3. Pattern-edits the structured files markers can't carry (JSON has no
-#      comments): config.json storage/content blocks + public_paths CSV,
-#      the helm ConfigMap's rendered config.json, openapi.yaml path blocks,
-#      Endpoints.hpp rows, Api.hpp includes, Core.cpp storage wiring,
-#      docs/module-deps.txt edges.
-#   4. Regenerates frontend/src/lib/api/schema.gen.ts from the shrunk
-#      openapi.yaml (CI diffs the committed copy against a fresh render).
+#      marker block from the shared files.
+#   3. Pattern-edits the structured files markers can't carry: config.json,
+#      the helm ConfigMap, openapi.yaml, Endpoints.hpp, Api.hpp, Core.cpp.
+#   4. Regenerates the typed frontend client from the shrunk openapi.yaml.
 #   5. Verifies no functional reference survived.
 #
 # After this script the tree passes check-openapi-drift /
@@ -51,8 +44,8 @@ cd "$ROOT"
 MARK_START='init-project:content:start'
 MARK_END='init-project:content:end'
 
-[[ -f src/api/PostsController.hpp ]] ||
-    die "src/api/PostsController.hpp not found — the content module is already removed (or this isn't a template checkout)"
+[[ -d src/modules/content ]] ||
+    die "src/modules/content not found — the content module is already removed (or this is not a template checkout)"
 
 # GNU sed accepts `-i`, BSD/macOS sed requires `-i ''`.
 if sed --version >/dev/null 2>&1; then
@@ -62,17 +55,10 @@ else
 fi
 
 # ── 1. Whole files that ARE the module ───────────────────────────────────
-MODULE_FILES=(
-    src/api/PostsController.hpp
-    src/api/PostsController.cpp
-    src/api/UploadController.hpp
-    src/api/UploadController.cpp
-    src/api/ContentPagesController.hpp
-    src/api/ContentPagesController.cpp
-    src/domain/Post.hpp
-    src/repositories/PostRepository.hpp
-    src/storage/Storage.hpp
-    src/storage/Storage.cpp
+MODULE_PATHS=(
+    src/modules/content
+    src/platform/storage
+    frontend/src/modules/content
     migrations/006_add_posts.sql
     tests/integration/test_posts_api.cpp
     tests/integration/test_post_repository.cpp
@@ -81,15 +67,12 @@ MODULE_FILES=(
     tests/unit/test_storage.cpp
     tests/unit/test_storage_list.cpp
     tests/unit/test_upload_validation.cpp
-    frontend/src/pages/admin/Posts.tsx
-    frontend/src/pages/admin/Media.tsx
 )
-for f in "${MODULE_FILES[@]}"; do
+for f in "${MODULE_PATHS[@]}"; do
     [[ -e "$f" ]] || die "$f not found — tree diverged from the template; remove the module by hand"
-    rm -f "$f"
+    rm -rf "$f"
 done
-rmdir src/storage 2>/dev/null || true
-echo "==> Deleted ${#MODULE_FILES[@]} module files (+ src/storage/)"
+echo "==> Deleted the content module and the object storage it alone used"
 
 # ── 2. Marker blocks in shared files ─────────────────────────────────────
 # Every file listed MUST contain at least one balanced marker pair — a
@@ -116,16 +99,14 @@ strip_marked() {
     mv "$f.tmp" "$f"
 }
 MARKED_FILES=(
-    src/core/Modules.hpp
-    src/api/Guards.hpp
-    src/api/Middleware.cpp
-    src/utils/Strings.hpp
+    src/platform/http/Middleware.cpp
+    src/platform/utils/Strings.hpp
     tests/e2e/test_http_e2e.cpp
     tests/unit/test_config.cpp
     frontend/nginx.conf
-    frontend/src/routes/manifest.tsx
-    frontend/src/lib/api/queryKeys.ts
-    frontend/src/pages/admin/Dashboard.tsx
+    frontend/src/app/routes/manifest.tsx
+    frontend/src/platform/lib/api/queryKeys.ts
+    frontend/src/core/admin/pages/Dashboard.tsx
     helm/cpp-frontend/templates/configmap.yaml
     helm/cpp-api/values.yaml
     helm/cpp-api/templates/deployment.yaml
@@ -141,36 +122,30 @@ echo "==> Stripped marker blocks from ${#MARKED_FILES[@]} shared files"
 
 # ── 3a. Api.hpp includes / Core.cpp storage wiring / misc single lines ───
 "${SED_INPLACE[@]}" \
-    -e '\|#include "api/ContentPagesController.hpp"|d' \
-    -e '\|#include "api/PostsController.hpp"|d' \
-    -e '\|#include "api/UploadController.hpp"|d' \
-    src/api/Api.hpp
+    -e '\|#include "modules/content/api/ContentPagesController.hpp"|d' \
+    -e '\|#include "modules/content/api/PostsController.hpp"|d' \
+    -e '\|#include "modules/content/api/UploadController.hpp"|d' \
+    src/app/Api.hpp
 "${SED_INPLACE[@]}" \
-    -e '\|#include "storage/Storage.hpp"|d' \
+    -e '\|#include "platform/storage/Storage.hpp"|d' \
     -e '\|Storage::initialize(cfg);|d' \
-    src/core/Core.cpp
+    src/app/Core.cpp
 # Dashboard: the two lucide icons only the removed tiles used.
 "${SED_INPLACE[@]}" -e '/^  FileText,$/d' -e '/^  Image,$/d' \
-    frontend/src/pages/admin/Dashboard.tsx
+    frontend/src/core/admin/pages/Dashboard.tsx
 # Compose env line.
 "${SED_INPLACE[@]}" -e '/CONTENT_ENABLED:/d' docker/docker-compose.yml
-# Module-dependency DAG: the storage node and the api->storage edge.
-"${SED_INPLACE[@]}" \
-    -e '/^api -> storage$/d' \
-    -e '/^core -> storage$/d' \
-    -e '/^storage -> utils$/d' \
-    docs/module-deps.txt
 # Helm Secret: drop the s3 term from the render-this-Secret-at-all condition
 # (the s3-secret-key data block itself was a marker block above).
 "${SED_INPLACE[@]}" -e 's| \.Values\.storage\.s3\.secretKey||' \
     helm/cpp-api/templates/secret.yaml
-echo "==> Patched includes, storage wiring, compose env, module-deps, helm secret"
+echo "==> Patched includes, storage wiring, compose env, helm secret"
 
 # ── 3b. Endpoints.hpp — the module's rows in Api::get_endpoints() ────────
 ENDPOINTS_RE='"/api/v1/posts|"/api/v1/public/posts|"/posts/\{slug\}"|"/sitemap\.xml"|"/api/v1/admin/uploads|"/uploads/\{key\}"'
-grep -vE "$ENDPOINTS_RE" src/api/Endpoints.hpp >src/api/Endpoints.hpp.tmp
-mv src/api/Endpoints.hpp.tmp src/api/Endpoints.hpp
-echo "==> Removed content routes from src/api/Endpoints.hpp"
+grep -vE "$ENDPOINTS_RE" src/app/Endpoints.hpp >src/app/Endpoints.hpp.tmp
+mv src/app/Endpoints.hpp.tmp src/app/Endpoints.hpp
+echo "==> Removed content routes from src/app/Endpoints.hpp"
 
 # ── 3c. openapi.yaml — whole path blocks ─────────────────────────────────
 # A block starts at a 2-space-indented path key and runs until the next
@@ -233,6 +208,10 @@ awk '
 mv helm/cpp-api/templates/configmap.yaml.tmp helm/cpp-api/templates/configmap.yaml
 echo "==> Removed storage/content config blocks (config.json, sample, helm ConfigMap)"
 
+# The e2e suite validates against a committed JSON conversion of the spec.
+./scripts/gen-openapi-json.sh >/dev/null
+echo "==> Regenerated tests/e2e/openapi.gen.json"
+
 # ── 4. Regenerate the typed frontend client ──────────────────────────────
 # CI's frontend job regenerates schema.gen.ts from docs/openapi.yaml and
 # fails if the committed copy is stale — so regenerate it now, with the
@@ -244,18 +223,18 @@ if command -v npm >/dev/null 2>&1; then
             die "npm ci failed — run 'make frontend-install && make frontend-gen-api' by hand"
     fi
     (cd frontend && npm run gen:api >/dev/null)
-    echo "==> Regenerated frontend/src/lib/api/schema.gen.ts"
+    echo "==> Regenerated frontend/src/platform/lib/api/schema.gen.ts"
 else
     echo "WARNING: npm not found — regenerate the typed client before pushing:" >&2
     echo "         make frontend-install && make frontend-gen-api" >&2
 fi
 
 # ── 5. Verify nothing functional survived ────────────────────────────────
-LEFTOVER_RE='PostsController|UploadController|ContentPagesController|PostRepository|#include "domain/Post\.hpp"|#include "storage/|require_content_enabled|content_enabled|CONTENT_ENABLED|content\.enabled|STORAGE_BACKEND|STORAGE_LOCAL_ROOT|STORAGE_PUBLIC_BASE_URL|S3_SECRET_KEY|/api/v1/public/posts|/api/v1/admin/uploads|sitemap\.xml|init-project:content'
+LEFTOVER_RE='PostsController|UploadController|ContentPagesController|PostRepository|modules/content|#include "platform/storage/|require_content_enabled|content_enabled|CONTENT_ENABLED|content\.enabled|STORAGE_BACKEND|STORAGE_LOCAL_ROOT|STORAGE_PUBLIC_BASE_URL|S3_SECRET_KEY|/api/v1/public/posts|/api/v1/admin/uploads|sitemap\.xml|init-project:content'
 leftovers="$(grep -rInE "$LEFTOVER_RE" \
     src tests config helm docker frontend/src frontend/nginx.conf \
-    docs/openapi.yaml docs/CONFIG.md docs/module-deps.txt Makefile 2>/dev/null |
-    grep -v 'node_modules' || true)"
+    docs/openapi.yaml docs/CONFIG.md Makefile 2>/dev/null |
+    grep -v 'node_modules' | grep -vE '^docs/openapi\.yaml:[0-9]+:[[:space:]]*#' || true)"
 if [[ -n "$leftovers" ]]; then
     echo "" >&2
     echo "==> INCOMPLETE: content-module references survived the removal:" >&2

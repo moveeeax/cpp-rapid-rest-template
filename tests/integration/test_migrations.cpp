@@ -16,10 +16,10 @@
 
 #include <gtest/gtest.h>
 
-#include "database/Database.hpp"
-#include "database/Migrations.hpp"
+#include "platform/db/Database.hpp"
+#include "platform/db/Migrations.hpp"
+#include "platform/utils/Crypto.hpp"
 #include "test_helpers.hpp"
-#include "utils/Crypto.hpp"
 
 namespace fs = std::filesystem;
 

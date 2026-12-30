@@ -4,16 +4,16 @@ The template is **not** bare. It already ships two working domains you can
 read as the canonical pattern:
 
 - auth / RBAC / admin: `migrations/001_users_and_roles.sql` (`users` + `roles`
-  + permission bitmask), `src/domain/{User,Role}.hpp`,
-  `src/repositories/{User,Role}Repository.hpp`,
-  `src/api/{Auth,Account,Admin}Controller.hpp`
+  + permission bitmask), `src/core/users/domain/{User,Role}.hpp`,
+  `src/core/users/data/{User,Role}Repository.hpp`,
+  `src/core/{auth,account,admin}/api/`
 - the content module (off by default, `CONTENT_ENABLED=false`):
-  `migrations/006_add_posts.sql`, `src/domain/Post.hpp`,
-  `src/repositories/PostRepository.hpp`, `src/api/PostsController.hpp`
+  `migrations/006_add_posts.sql`, `src/modules/content/domain/Post.hpp`,
+  `src/modules/content/data/PostRepository.hpp`, `src/modules/content/api/PostsController.hpp`
 
-All routes are registered in `src/api/Endpoints.hpp`.
+All routes are registered in `src/app/Endpoints.hpp`.
 
-**`src/repositories/PostRepository.hpp` + `src/api/PostsController.hpp` are
+**`src/modules/content/data/PostRepository.hpp` + `src/modules/content/api/PostsController.hpp` are
 the canonical, real-world CRUD example** — a `new-resource.sh` scaffold grown
 into production code (CrudBase constants, `translate_sql`/`throw_on`, guards,
 `with_repo_errors`). `UserRepository` is the hand-written variant (it joins
@@ -91,7 +91,7 @@ top of `000_updated_at_trigger.sql`).
 
 ## 2. Typed DTO
 
-`src/domain/Note.hpp` (the shipped `src/domain/User.hpp` / `Post.hpp` are the
+`src/modules/notes/domain/Note.hpp` (the shipped `src/core/users/domain/User.hpp` / `Post.hpp` are the
 real versions of this pattern — open one side by side):
 
 ```cpp
@@ -147,11 +147,11 @@ Notes:
 
 ## 3. Repository
 
-`src/repositories/NoteRepository.hpp`. This is the shape
+`src/modules/notes/data/NoteRepository.hpp`. This is the shape
 `./scripts/new-resource.sh Note` scaffolds (the shipped `PostRepository` is
 the grown-up version of it): extend `CrudBase`, declare four constants, and
 hand-write only the bespoke writes. `CrudBase`
-(`src/repositories/CrudBase.hpp`) supplies `find(id)` / `list(limit, offset)` /
+(`src/platform/db/CrudBase.hpp`) supplies `find(id)` / `list(limit, offset)` /
 `count()` from those constants, so you don't re-implement the mechanical reads.
 The shipped `RoleRepository` / `PostRepository` are the production versions of
 this exact pattern; `UserRepository` is a hand-written variant (it joins roles,
@@ -164,11 +164,11 @@ so it keeps its own queries).
 #include <stdexcept>
 #include <string>
 
-#include "database/Database.hpp"
-#include "domain/Note.hpp"
-#include "repositories/CrudBase.hpp"
-#include "repositories/RepoErrors.hpp"  // NotFoundError / ConflictError bases
-#include "repositories/SqlErrors.hpp"   // detail::translate_sql + detail::throw_on
+#include "platform/db/Database.hpp"
+#include "modules/notes/domain/Note.hpp"
+#include "platform/db/CrudBase.hpp"
+#include "platform/db/RepoErrors.hpp"  // NotFoundError / ConflictError bases
+#include "platform/db/SqlErrors.hpp"   // detail::translate_sql + detail::throw_on
 
 namespace Repositories {
 
@@ -229,9 +229,9 @@ Key rules the repository enforces, not the controller:
   pqxx. The lambda takes `[&](auto& txn)`: `execute_read` / `execute_write` hand
   it a `detail::TracingTxn&`, not a raw `pqxx::work&` / `pqxx::read_transaction&`.
 - Constraint violations surface as typed exceptions deriving from
-  `NotFoundError` / `ConflictError` (`repositories/RepoErrors.hpp`); translate
+  `NotFoundError` / `ConflictError` (`platform/db/RepoErrors.hpp`); translate
   SQLSTATE with `detail::translate_sql` + `detail::throw_on`
-  (`repositories/SqlErrors.hpp`), exactly like `UserRepository::create` maps
+  (`platform/db/SqlErrors.hpp`), exactly like `UserRepository::create` maps
   `23505` → `DuplicateEmail`. The HTTP layer then maps them to 404 / 409
   without string-sniffing or knowing the type.
 - `find` returns `std::optional` — the controller decides 404 vs cache miss.
@@ -242,7 +242,7 @@ Key rules the repository enforces, not the controller:
 
 ## 4. Thin controller
 
-`src/api/NotesController.hpp` (abbreviated — list + get + create only). The
+`src/modules/notes/api/NotesController.hpp` (abbreviated — list + get + create only). The
 shipped `PostsController.hpp` / `AdminController.hpp` are the real-world
 versions of a guarded CRUD controller:
 
@@ -252,17 +252,17 @@ versions of a guarded CRUD controller:
 #include <drogon/HttpController.h>
 #include <drogon/drogon.h>
 
-// Controllers do NOT include "api/Api.hpp" — that header includes every
+// Controllers do NOT include "app/Api.hpp" — that header includes every
 // controller, so pulling it back in is a circular include.
-#include "api/Guards.hpp"          // API_REQUIRE_* + require_valid_uuid
-#include "api/HandlerSupport.hpp"  // with_repo_errors, to_json_array
-#include "api/RequestUtils.hpp"    // parse_int, parse_page_params, ...
-#include "api/Validation.hpp"
-#include "cache/Cache.hpp"
-#include "domain/Note.hpp"
-#include "repositories/NoteRepository.hpp"
-#include "security/Auth.hpp"        // Security::Auth::principal_of
-#include "utils/ErrorResponse.hpp"  // Response::ok / created / paginated, ErrorResponse::*
+#include "platform/http/Guards.hpp"          // API_REQUIRE_* + require_valid_uuid
+#include "platform/http/HandlerSupport.hpp"  // with_repo_errors, to_json_array
+#include "platform/http/RequestUtils.hpp"    // parse_int, parse_page_params, ...
+#include "platform/http/Validation.hpp"
+#include "platform/cache/Cache.hpp"
+#include "modules/notes/domain/Note.hpp"
+#include "modules/notes/data/NoteRepository.hpp"
+#include "platform/security/Auth.hpp"        // Security::Auth::principal_of
+#include "platform/utils/ErrorResponse.hpp"  // Response::ok / created / paginated, ErrorResponse::*
 
 namespace Api {
 
@@ -337,7 +337,7 @@ public:
         if (errs.any()) { callback(Validation::response_400(errs)); return; }
 
         // The author is the logged-in principal, not a client-supplied field.
-        // AuthPrincipal::subject holds the user id (see src/security/Auth.hpp).
+        // AuthPrincipal::subject holds the user id (see src/platform/security/Auth.hpp).
         const std::string author_id = me->subject;
 
         with_repo_errors(callback, "createNote", [&] {
@@ -362,12 +362,12 @@ Controller responsibilities — and nothing else:
 4. Serialize the DTO back out via `to_json`.
 
 `Response::ok` / `Response::created` / `Response::paginated` live in
-`utils/ErrorResponse.hpp` (namespace `Response`); `require_valid_uuid` is in
-`src/api/Guards.hpp`; `to_json_array` and `with_repo_errors` are in
-`src/api/HandlerSupport.hpp`; `parse_page_params` is an inline helper in
-`src/api/RequestUtils.hpp` (alongside `parse_int`, `clamp_int`,
+`platform/utils/ErrorResponse.hpp` (namespace `Response`); `require_valid_uuid` is in
+`src/platform/http/Guards.hpp`; `to_json_array` and `with_repo_errors` are in
+`src/platform/http/HandlerSupport.hpp`; `parse_page_params` is an inline helper in
+`src/platform/http/RequestUtils.hpp` (alongside `parse_int`, `clamp_int`,
 `normalize_path_for_metrics`). The HTTP middleware
-wired in `Api::register_controllers()` (bodies in `src/api/Middleware.cpp`)
+wired in `Api::register_controllers()` (bodies in `src/platform/http/Middleware.cpp`)
 handles tracing spans — handlers don't open their own.
 
 If your resource is a toggleable feature module (like the shipped content
@@ -377,8 +377,8 @@ config-flag wiring.
 
 Two wiring steps the drift checker holds you to:
 
-1. `#include` the controller from `src/api/Api.hpp` so Drogon picks it up.
-2. Add a row to `Api::get_endpoints()` in **`src/api/Endpoints.hpp`** (the
+1. `#include` the controller from `src/app/Api.hpp` so Drogon picks it up.
+2. Add a row to `Api::get_endpoints()` in **`src/app/Endpoints.hpp`** (the
    route registry, moved out of `Api.hpp`) and a matching path block in
    `docs/openapi.yaml` — one row per `ADD_METHOD_TO`. Skip either and
    `scripts/check-openapi-drift.sh` / `scripts/check-routes-registered.sh`
@@ -392,7 +392,7 @@ Two wiring steps the drift checker holds you to:
 
 ```cpp
 #include <gtest/gtest.h>
-#include "api/NotesController.hpp"
+#include "modules/notes/api/NotesController.hpp"
 #include "test_helpers.hpp"
 
 class NotesIntegration : public TestHelpers::CoreBackedTest {
@@ -445,7 +445,7 @@ keeps the intent explicit and works even if you drop the FK.)
   you don't.
 
 What **is** shipped and ready to read as the canonical pattern:
-`migrations/000`–`006`, `src/domain/{User,Role,Post,ApiKey,AuditEntry}.hpp`,
-`src/repositories/{User,Role,Post,ApiKey,Audit}Repository.hpp` (+ `CrudBase`),
-and `src/api/{Auth,Account,Admin,Posts,ApiKey,Audit}Controller.hpp` (routes in
-`src/api/Endpoints.hpp`).
+`migrations/000`–`006`, the `domain/` folders of `src/core/` and `src/modules/content/`,
+their `data/` folders (+ `src/platform/db/CrudBase.hpp`),
+and their `api/` folders (routes in
+`src/app/Endpoints.hpp`).

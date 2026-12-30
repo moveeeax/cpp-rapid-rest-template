@@ -23,12 +23,12 @@
 
 #include <nlohmann/json.hpp>
 
-#include "api/UploadController.hpp"
-#include "domain/Role.hpp"
-#include "repositories/RoleRepository.hpp"
-#include "repositories/UserRepository.hpp"
-#include "security/Auth.hpp"
-#include "storage/Storage.hpp"
+#include "core/users/data/RoleRepository.hpp"
+#include "core/users/data/UserRepository.hpp"
+#include "core/users/domain/Role.hpp"
+#include "modules/content/api/UploadController.hpp"
+#include "platform/security/Auth.hpp"
+#include "platform/storage/Storage.hpp"
 #include "test_helpers.hpp"
 
 using json = nlohmann::json;

@@ -50,9 +50,9 @@ configure is ~15 s and `make test-local NAME='Foo*'` works immediately — no
 `/app/build/vcpkg_installed`). The upstream package is public; if your fork's
 GHCR package is private, `docker login ghcr.io` before opening. Docker-in-docker
 is included, so `make up` and the full `make test` also run inside — but the
-recommended inner loop stays `test-local`. The image is linux/amd64 only: on
-Apple Silicon it runs under emulation (works, but compiles are several times
-slower — prefer an x86_64 host or a codespace). Build parallelism is bounded by
+recommended inner loop stays `test-local`. The image is linux/arm64: on an
+x86_64 host it runs under emulation (works, but compiles are several times
+slower). Build parallelism is bounded by
 RAM (`JOBS` in the Makefile): heavy test TUs peak ~1.5-2 GiB each, and an
 unbounded `-j` OOM-kills cc1plus on an 8 GiB VM.
 
@@ -86,8 +86,8 @@ CI's production toolchain is GCC + vcpkg, and rebuilding the vcpkg dependency
 world under a second compiler is a non-starter for a nightly. So the fuzzers
 deliberately do **not** link `app_core`: each harness compiles the specific
 parser TU directly, and those TUs are kept std-only for exactly this reason
-(`Trace.cpp`, `billing/PayPalParse.cpp`, `utils/Strings.cpp`;
-`utils/ConfigExpand.cpp` additionally needs header-only nlohmann/json, taken
+(`Trace.cpp`, `modules/billing/paypal/PayPalParse.cpp`, `platform/utils/Strings.cpp`;
+`platform/config/ConfigExpand.cpp` additionally needs header-only nlohmann/json, taken
 from the distro package). If you move a fuzzed parser into a TU with heavier
 includes, the fuzz build breaks — that's the tripwire telling you to keep the
 byte-facing surface dependency-free.

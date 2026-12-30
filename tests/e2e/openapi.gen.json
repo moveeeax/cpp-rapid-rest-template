@@ -2356,7 +2356,7 @@
          },
          "permissions": {
           "type": "integer",
-          "description": "Bitmask — see Domain::Permission::k* in src/domain/Role.hpp"
+          "description": "Bitmask — see Domain::Permission::k* in src/core/users/domain/Role.hpp"
          },
          "is_default": {
           "type": "boolean",
@@ -4378,7 +4378,7 @@
  "x-generated": {
   "by": "scripts/gen-openapi-json.sh",
   "source": "docs/openapi.yaml",
-  "source_bytes": 77090,
-  "source_fnv1a64": "944b66927d3ba029"
+  "source_bytes": 77189,
+  "source_fnv1a64": "748a89cf88705704"
  }
 }

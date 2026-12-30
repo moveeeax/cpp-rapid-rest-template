@@ -5,8 +5,8 @@ on:
     tags:
       - 'v*.*.*'
 
-# Publishes linux/amd64 images on tags matching v<semver>. (arm64 was dropped:
-# QEMU-emulated C++ builds took hours and the deploy targets are amd64.) Uses the repo's
+# Publishes linux/arm64 images on tags matching v<semver>, built natively on
+# arm64 runners (QEMU emulation of the C++ build takes hours). Uses the repo's
 # existing multi-stage Dockerfile — runtime is the default final stage,
 # worker-runtime is the worker image. Both get tagged with the git tag and
 # :latest.
@@ -18,7 +18,7 @@ on:
 # DOCKER_USERNAME / DOCKER_PASSWORD.
 #
 # Build order:
-#   1. build-staging  — push multi-arch under :<version>-staging (no :latest yet)
+#   1. build-staging  — push under :<version>-staging (no :latest yet)
 #   2. scan           — Trivy gates on the staging tags; fails release on fixable CRITICAL
 #   3. promote        — imagetools create stitches staging digest into :<version>/:latest
 #   4. supply-chain   — SPDX SBOM per image (syft), cosign keyless sign + SBOM attest by digest
@@ -42,7 +42,7 @@ env:
 
 jobs:
   build-staging:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
     permissions:
       contents: read   # checkout
@@ -67,13 +67,13 @@ jobs:
       # Push under a staging tag so Trivy can scan before :latest/:version are published.
       # The promote job (needs: scan) will move these digests into the final tags via
       # imagetools create (no rebuild — digest-level operation).
-      - name: Build and push app image (multi-arch, staging tag)
+      - name: Build and push app image (staging tag)
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7.4.0
         with:
           context: .
           file: docker/Dockerfile
           target: runtime
-          platforms: linux/amd64
+          platforms: linux/arm64
           push: true
           # APP_VERSION stamps the tag into the binary (Core::version(),
           # GET /health) — without it the image reports the baked CMake
@@ -85,13 +85,13 @@ jobs:
           sbom: true
           provenance: mode=max
 
-      - name: Build and push worker image (multi-arch, staging tag)
+      - name: Build and push worker image (staging tag)
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7.4.0
         with:
           context: .
           file: docker/Dockerfile
           target: worker-runtime
-          platforms: linux/amd64
+          platforms: linux/arm64
           push: true
           build-args: APP_VERSION=${{ steps.ver.outputs.version }}
           tags: ${{ env.IMAGE_NAME }}-worker:${{ steps.ver.outputs.version }}-staging
@@ -105,7 +105,7 @@ jobs:
         with:
           context: .
           file: frontend/Dockerfile
-          platforms: linux/amd64
+          platforms: linux/arm64
           push: true
           tags: ${{ env.IMAGE_NAME }}-frontend:${{ steps.ver.outputs.version }}-staging
           cache-from: type=gha
@@ -114,7 +114,7 @@ jobs:
           provenance: mode=max
 
   scan:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     needs: build-staging
     permissions:
       contents: read
@@ -133,8 +133,8 @@ jobs:
 
       # Vulnerability gate — scan the staging tags before they get promoted to
       # :latest/:version. Fails on a fixable CRITICAL so nothing broken ships.
-      # platform: linux/amd64 matches the most common deployment target; the
-      # multi-arch manifest index requires an explicit platform hint for Trivy.
+      # The pushed index carries attestations beside the image, so Trivy needs
+      # an explicit platform.
       # Trivy is installed straight from its GitHub release and verified
       # against the release's own checksums.txt. trivy-action/setup-trivy go
       # through contrib/install.sh, which since aquasecurity/trivy#9962
@@ -146,7 +146,7 @@ jobs:
         run: |
           set -euo pipefail
           base="https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}"
-          tarball="trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+          tarball="trivy_${TRIVY_VERSION}_Linux-ARM64.tar.gz"
           cd "$RUNNER_TEMP"
           curl -fsSLO "${base}/${tarball}"
           curl -fsSLO "${base}/trivy_${TRIVY_VERSION}_checksums.txt"
@@ -158,17 +158,17 @@ jobs:
       - name: Scan app image (Trivy)
         run: >-
           trivy image --severity CRITICAL --ignore-unfixed --exit-code 1
-          --platform linux/amd64
+          --platform linux/arm64
           "${IMAGE_NAME}:${{ steps.ver.outputs.version }}-staging"
 
       - name: Scan worker image (Trivy)
         run: >-
           trivy image --severity CRITICAL --ignore-unfixed --exit-code 1
-          --platform linux/amd64
+          --platform linux/arm64
           "${IMAGE_NAME}-worker:${{ steps.ver.outputs.version }}-staging"
 
   promote:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     needs: scan
     permissions:
       contents: read
@@ -190,23 +190,18 @@ jobs:
 
       # Promote by digest — imagetools create stitches the already-pushed staging
       # digest into the final public tags without any layer re-pull or rebuild.
-      - name: Promote app image to version + latest
+      # A pre-release (v2.0.0-rc.1) gets its version tag only, never :latest.
+      - name: Promote images to the version tag (and latest)
+        env:
+          VERSION: ${{ steps.ver.outputs.version }}
         run: |
-          docker buildx imagetools create \
-            -t ${{ env.IMAGE_NAME }}:${{ steps.ver.outputs.version }} \
-            -t ${{ env.IMAGE_NAME }}:latest \
-            ${{ env.IMAGE_NAME }}:${{ steps.ver.outputs.version }}-staging
-
-      - name: Promote worker image to version + latest
-        run: |
-          docker buildx imagetools create \
-            -t ${{ env.IMAGE_NAME }}-worker:${{ steps.ver.outputs.version }} \
-            -t ${{ env.IMAGE_NAME }}-worker:latest \
-            ${{ env.IMAGE_NAME }}-worker:${{ steps.ver.outputs.version }}-staging
-          docker buildx imagetools create \
-            -t ${{ env.IMAGE_NAME }}-frontend:${{ steps.ver.outputs.version }} \
-            -t ${{ env.IMAGE_NAME }}-frontend:latest \
-            ${{ env.IMAGE_NAME }}-frontend:${{ steps.ver.outputs.version }}-staging
+          set -euo pipefail
+          for suffix in "" "-worker" "-frontend"; do
+            image="${IMAGE_NAME}${suffix}"
+            tags=(-t "${image}:${VERSION}")
+            case "$VERSION" in *-*) ;; *) tags+=(-t "${image}:latest") ;; esac
+            docker buildx imagetools create "${tags[@]}" "${image}:${VERSION}-staging"
+          done
 
   # Supply chain: for each published image, generate an SPDX SBOM with syft,
   # sign the image keyless with cosign (OIDC — Fulcio binds the signature to
@@ -216,7 +211,7 @@ jobs:
   # :latest and the -staging tag are the same digest after promote).
   # Verify commands: SECURITY.md § "Verifying release images and SBOMs".
   supply-chain:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     needs: promote
     permissions:
       packages: write  # push cosign signatures/attestations next to the images in GHCR
@@ -273,7 +268,7 @@ jobs:
           if-no-files-found: error
 
   github-release:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     needs: [promote, supply-chain]
     permissions:
       contents: write  # create the GitHub Release + tag notes

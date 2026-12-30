@@ -115,7 +115,7 @@ find_package(OpenSSL REQUIRED)  # Used directly for HMAC-SHA256 (Auth) and SHA-2
 # vcpkg's libsodium port fails to build on arm64-linux, so we route
 # through pkg-config which works on every platform we care about.
 pkg_check_modules(SODIUM REQUIRED IMPORTED_TARGET libsodium)
-# libcurl from the OS for SMTP in src/email/Mailer.hpp. We use the
+# libcurl from the OS for SMTP in src/platform/mail/Mailer.hpp. We use the
 # upstream FindCURL module (not CONFIG) so this works against the
 # apt-installed package — no vcpkg curl port needed.
 find_package(CURL REQUIRED)
@@ -159,7 +159,7 @@ target_link_libraries(pantor_inja INTERFACE nlohmann_json::nlohmann_json)
 # Single source of the version: project(VERSION ...) above renders into
 # generated/version.hpp; Core::version() includes it. Bump the version in
 # project() only.
-configure_file(src/version.hpp.in ${CMAKE_BINARY_DIR}/generated/version.hpp @ONLY)
+configure_file(src/app/version.hpp.in ${CMAKE_BINARY_DIR}/generated/version.hpp @ONLY)
 
 # Include directories
 include_directories(
@@ -208,8 +208,8 @@ set(COMMON_LIBS
 # (scripts/bench-incremental.sh), one module per PR — billing first.
 file(GLOB_RECURSE APP_CORE_SOURCES CONFIGURE_DEPENDS "src/*.cpp")
 list(REMOVE_ITEM APP_CORE_SOURCES
-    ${CMAKE_SOURCE_DIR}/src/main.cpp
-    ${CMAKE_SOURCE_DIR}/src/worker_main.cpp
+    ${CMAKE_SOURCE_DIR}/src/app/main.cpp
+    ${CMAKE_SOURCE_DIR}/src/app/worker_main.cpp
 )
 add_library(app_core STATIC ${APP_CORE_SOURCES})
 # PUBLIC (was INTERFACE): app_core's own .cpp files compile against these
@@ -241,14 +241,14 @@ target_precompile_headers(app_core PRIVATE ${HEAVY_PCH})
 
 # Create main executable
 add_executable(${PROJECT_NAME}
-    src/main.cpp
+    src/app/main.cpp
 )
 target_link_libraries(${PROJECT_NAME} PRIVATE app_core)
 target_precompile_headers(${PROJECT_NAME} REUSE_FROM app_core)
 
 # Create worker executable
 add_executable(${PROJECT_NAME}_worker
-    src/worker_main.cpp
+    src/app/worker_main.cpp
 )
 target_link_libraries(${PROJECT_NAME}_worker PRIVATE app_core)
 target_precompile_headers(${PROJECT_NAME}_worker REUSE_FROM app_core)

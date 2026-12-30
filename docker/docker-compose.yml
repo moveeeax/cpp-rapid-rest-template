@@ -197,7 +197,7 @@ services:
       JOBS_ENABLED: "true"
       WORKER_ID: ${WORKER_ID:-worker-1}
       # Production-shaped default: only the real job types the app enqueues.
-      # The demo handlers `echo`/`slow`/`fail` live in src/worker_main.cpp for
+      # The demo handlers `echo`/`slow`/`fail` live in src/app/worker_main.cpp for
       # manual testing — opt them in explicitly when you want them, e.g.:
       #   WORKER_TYPES=default,account_email,echo,slow,fail
       # (The API job tests drain Redis directly and do NOT rely on this list.)

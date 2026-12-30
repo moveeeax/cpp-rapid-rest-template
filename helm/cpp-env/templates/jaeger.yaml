@@ -19,7 +19,7 @@ spec:
         app: jaeger
     spec:
       nodeSelector:
-        kubernetes.io/arch: amd64
+        kubernetes.io/arch: arm64
       containers:
         - name: jaeger
           # Jaeger v2: default config = all-in-one, in-memory, OTLP on.

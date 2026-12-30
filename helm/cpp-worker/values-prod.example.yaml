@@ -25,7 +25,7 @@ image:
   pullPolicy: Always
 
 nodeSelector:
-  kubernetes.io/arch: amd64   # TODO: match your cluster nodes
+  kubernetes.io/arch: arm64   # TODO: match your cluster nodes
 
 resources:
   requests:

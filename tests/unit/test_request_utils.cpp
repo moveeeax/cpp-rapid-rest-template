@@ -1,7 +1,7 @@
 /**
  * @file test_request_utils.cpp
  * @brief Unit tests for the path-normalizer / pagination helpers in
- *        src/api/RequestUtils.hpp (pure, no services).
+ *        src/platform/http/RequestUtils.hpp (pure, no services).
  *
  * Path normalization does double duty: cardinality control for metrics/traces
  * AND log redaction of account tokens, so the redaction cases are security-
@@ -10,7 +10,7 @@
 
 #include <gtest/gtest.h>
 
-#include "api/RequestUtils.hpp"
+#include "platform/http/RequestUtils.hpp"
 
 namespace {
 

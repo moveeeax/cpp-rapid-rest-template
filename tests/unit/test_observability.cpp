@@ -4,7 +4,7 @@
 #include <gtest/gtest.h>
 #include <opentelemetry/trace/tracer.h>
 
-#include "observability/Observability.hpp"
+#include "platform/observability/Observability.hpp"
 #include "test_helpers.hpp"
 
 // --- Logger tests ---

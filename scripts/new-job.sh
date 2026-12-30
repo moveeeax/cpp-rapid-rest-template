@@ -6,12 +6,12 @@
 #   ./scripts/new-job.sh <job-type> [HandlerName]
 #
 # Example:
-#   ./scripts/new-job.sh reindex            # -> src/jobs/handlers/ReindexJob.hpp
+#   ./scripts/new-job.sh reindex            # -> src/modules/reindex/jobs/ReindexJob.hpp
 #   ./scripts/new-job.sh send_report SendReport
 #
 # Emits a header-only handler that self-registers with Jobs::Dispatcher via a
 # JobHandlerRegistrar (mirrors how controllers self-register with Drogon), then
-# tells you the ONE line to add to src/worker_main.cpp: an #include of the new
+# tells you the ONE line to add to src/app/worker_main.cpp: an #include of the new
 # header. After that, a job submitted with that type is dispatched to your
 # handler; unknown types still go straight to the DLQ.
 set -euo pipefail
@@ -46,7 +46,7 @@ fi
 CAMEL_NAME="$(printf '%s' "$NAME" | cut -c1 | tr '[:upper:]' '[:lower:]')$(printf '%s' "$NAME" | cut -c2-)"
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-DIR="$ROOT/src/jobs/handlers"
+DIR="$ROOT/src/modules/${JOB_TYPE}/jobs"
 FILE="$DIR/${NAME}Job.hpp"
 mkdir -p "$DIR"
 
@@ -62,7 +62,7 @@ cat >"$FILE" <<EOF
  * @file ${NAME}Job.hpp
  * @brief Handler for the "${JOB_TYPE}" background job. Self-registers with
  *        Jobs::Dispatcher at static-init — #include this header from
- *        src/worker_main.cpp (next to the other handler includes) and the
+ *        src/app/worker_main.cpp (next to the other handler includes) and the
  *        worker will route "${JOB_TYPE}" jobs here.
  */
 
@@ -70,7 +70,7 @@ cat >"$FILE" <<EOF
 
 #include <nlohmann/json.hpp>
 
-#include "jobs/Dispatcher.hpp"
+#include "platform/jobs/Dispatcher.hpp"
 
 namespace Jobs::Handlers {
 
@@ -95,6 +95,6 @@ echo "==> Created $FILE"
 echo ""
 echo "Next:"
 echo "  1. Implement ${CAMEL_NAME}_handler() in $FILE"
-echo "  2. Add to src/worker_main.cpp (with the other handler includes):"
-echo "         #include \"jobs/handlers/${NAME}Job.hpp\""
+echo "  2. Add to src/app/worker_main.cpp (with the other handler includes):"
+echo "         #include \"modules/${JOB_TYPE}/jobs/${NAME}Job.hpp\""
 echo "  3. Add \"${JOB_TYPE}\" to WORKER_TYPES so the worker drains that queue."

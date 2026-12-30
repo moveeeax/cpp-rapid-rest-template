@@ -31,15 +31,15 @@ that doesn't publish articles. `scripts/remove-content-module.sh` deletes it
 whole while keeping every sync gate green by construction:
 
 - **Deleted:** `PostsController` / `UploadController` / `ContentPagesController`
-  (+ `.cpp` bodies), `Domain::Post`, `PostRepository`, `src/storage/`,
+  (+ `.cpp` bodies), `Domain::Post`, `PostRepository`, `src/platform/storage/`,
   `migrations/006_add_posts.sql`, its unit/integration/e2e tests, the admin
   SPA pages (`Posts.tsx`, `Media.tsx`).
 - **Patched in lock-step with the gates:** `Endpoints.hpp` rows +
   `docs/openapi.yaml` blocks (route triple-sync), `config.json`/`sample` +
   `docs/CONFIG.md` + helm env/ConfigMap wiring (config-sync), both nginx
-  configs (frontend-nginx-sync), `docs/module-deps.txt` (module DAG), the
+  configs (frontend-nginx-sync), `docs/adr/0008-feature-layout.md` (module DAG), the
   `public_paths` defaults in `Utils::Strings` and `config.json`.
-- **Regenerated:** `frontend/src/lib/api/schema.gen.ts` from the shrunk spec
+- **Regenerated:** `frontend/src/platform/lib/api/schema.gen.ts` from the shrunk spec
   (CI fails on a stale copy; needs `npm` — the script tells you if it
   couldn't).
 

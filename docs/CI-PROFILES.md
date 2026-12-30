@@ -91,14 +91,11 @@ on a downstream fork):
    with exit 127. Install the small tools (`make`, `jq`, …) in an early step
    or bake them into the runner image.
 
-## arm64: build on real hardware or not at all
+## arm64 only, on real hardware
 
-A C++ build of this dependency world under QEMU emulation (buildx
-`linux/arm64` on an amd64 hosted runner) takes HOURS, not minutes — it never
-fit any CI budget and was removed from the release workflow; release images
-are amd64-only by default. If you need arm64 images, either build on native
-arm64 hardware (a self-hosted arm64 runner) or accept amd64-only. Do not
-re-add a QEMU arm64 leg to CI "for completeness" — it will time out.
+Every job runs on `ubuntu-24.04-arm` and the release images are `linux/arm64`.
+Do not add an emulated leg: a C++ build of this dependency world under QEMU
+takes hours and fits no CI budget.
 
 When you do build multi-arch on native hardware, keep the
 `id=vcpkg-downloads-${TARGETARCH}` scoping on the BuildKit cache mounts in
