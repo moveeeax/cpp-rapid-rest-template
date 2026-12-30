@@ -1,0 +1,1 @@
+A very large custom top-up amount could overflow the credit calculation before the range check, and a partial refund of a very large payment could overflow while prorating. Both are computed in 128 bits now, and an amount that cannot be converted is refused with `amount_out_of_range`.

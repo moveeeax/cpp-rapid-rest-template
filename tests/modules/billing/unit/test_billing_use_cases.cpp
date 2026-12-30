@@ -6,6 +6,8 @@
  *        repeats them far enough to check what the use cases do with them.
  */
 
+#include <cstdint>
+#include <limits>
 #include <map>
 #include <optional>
 #include <set>
@@ -265,6 +267,14 @@ protected:
 };
 
 // ── Top-up ───────────────────────────────────────────────────────────────
+
+TEST_F(BillingUseCaseTest, AnAmountThatWouldOverflowTheRateIsRefused) {
+    // 2^61 cents at 100 credits per unit: the 64-bit product wrapped negative.
+    EXPECT_EQ(topup_error({std::nullopt, true, std::int64_t{1} << 61}), "amount_out_of_range");
+    store.row->credits_per_unit = std::numeric_limits<std::int64_t>::max();
+    EXPECT_EQ(topup_error({std::nullopt, true, 500}), "amount_out_of_range");
+    EXPECT_EQ(orders, 0);
+}
 
 TEST_F(BillingUseCaseTest, ACustomAmountIsPricedByTheServer) {
     checkout().topup("u", {std::nullopt, true, 500}, {"USD", "", ""});

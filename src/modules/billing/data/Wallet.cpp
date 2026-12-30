@@ -14,6 +14,7 @@
 #include <spdlog/spdlog.h>
 
 #include "modules/billing/data/BillingRepository.hpp"  // Repositories::PaymentNotFound
+#include "modules/billing/domain/Money.hpp"
 #include "platform/db/Database.hpp"
 #include "platform/db/SqlErrors.hpp"  // Repositories::detail::translate_sql
 
@@ -265,7 +266,9 @@ CreditResult refund_capture(const std::string& provider_capture_id,
         // amount_cents) / amount_cents == credits_expected` exactly for a
         // full refund, no matter how credits_expected was priced (package or
         // custom).
-        const std::int64_t refund_credits = (credits_expected * refunded_amount_cents) / amount_cents;
+        // refunded <= amount (checked above), so the result is at most
+        // credits_expected; only the intermediate product needs the width.
+        const std::int64_t refund_credits = mul_div(credits_expected, refunded_amount_cents, amount_cents).value();
 
         // Materialize the row FIRST so the lock below always has something
         // to hold — see credit_capture's comments for the full lost-update
