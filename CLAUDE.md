@@ -6,9 +6,9 @@ map of all documentation; `docs/CONVENTIONS.md` is the pattern reference.
 
 ## Adding things
 
-There are no code generators. Copy the closest existing feature
-(`src/modules/content/` is the worked CRUD example) and follow
-`docs/CONVENTIONS.md`; the gates below catch a missed step.
+There are no code generators. Adding or removing a feature: follow
+`docs/MODULES.md` (the only procedure). Code patterns per layer:
+`docs/CONVENTIONS.md`.
 
 - Migration: `migrations/NNN_<slug>.sql` (a module's:
   `migrations/modules/<name>/`), the next free number across all folders,
@@ -39,14 +39,11 @@ There are no code generators. Copy the closest existing feature
 2. **API versioning (ADR 0006):** business routes live under `/api/v1`;
    Probe routes (`/healthz`,
    `/ready`, `/health`, `/metrics`) stay unversioned.
-3. **Source layout (ADR 0003, amended 2026-08-22):** leaf utilities, domain
-   structs and ALL template code stay header-only in `.hpp`; heavy modules
-   get their non-template
-   bodies de-inlined into a paired `.cpp` compiled ONCE into the `app_core`
-   STATIC library (CMake picks up any `src/**/*.cpp` via GLOB — no CMake
-   edit needed; billing is de-inlined, more modules follow by measured
-   weight). Drogon route macros (`ADD_METHOD_TO`) always stay in the
-   controller `.hpp` — the route gates grep only headers.
+3. **Source files (ADR 0003, amended 2026-08-22):** templates and small leaf
+   code stay in `.hpp`; other bodies go into a paired `.cpp` compiled once into
+   the `app_core` STATIC library (CMake globs `src/*.cpp` recursively, no CMake
+   edit needed). Route macros (`ADD_METHOD_TO`) stay in the controller `.hpp`:
+   the route gates read only headers.
 4. **One error shape:** `{error, status, message, ...}` everywhere — use
    `ErrorResponse::*` / `Api::Validation::*`, never hand-rolled error JSON.
 5. **Test buckets by directory** (`test-buckets` gate):
@@ -65,17 +62,15 @@ There are no code generators. Copy the closest existing feature
    non-empty credential Secret). In `.gitleaks.toml` the `[extend]
    useDefault` block is load-bearing — without it gitleaks v8 scans with
    zero rules; allowlist by VALUE regex, never by path.
-8. **Module dependency DAG** (`module-deps` gate): every
-   cross-directory `#include` in `src/` must be an edge declared in
-   `docs/adr/0008-feature-layout.md`. Hard rules: `utils/` includes only `utils/`;
-   `app/Core.hpp` (the composition root) is included ONLY by
-   `src/app/main.cpp`, `src/app/worker_main.cpp`, `src/app/HealthController.hpp`
-   and its own bodies, `src/app/Core.cpp` and `src/app/boot/`
-   — for `Core::<module>_enabled()` / `Core::is_shutting_down()` include
-   the tiny `modules/<name>/Enabled.hpp` or `platform/lifecycle/Shutdown.hpp`; `webhooks` never includes `email` (shared
-   curl bootstrap lives in `platform/utils/CurlInit.hpp`). `app/Api.hpp` is included
-   only by binary entry points (app/main.cpp, tests/e2e) — tests include the
-   specific controller header they exercise.
+8. **Layers** (`module-deps` gate, `scripts/gates/source.py`, ADR 0008):
+   `src/` holds only `app/`, `core/`, `modules/`, `platform/`, and project
+   includes are written from `src/`. `app` may include anything, but only
+   `app/Api.hpp` and `app/Features.cpp` may include a module.
+   `modules/<name>` and `core/<name>` may include `platform`, `core/users` and
+   themselves; `core/users` adds only `platform`; `platform` includes only
+   `platform`; `platform/utils` only itself. No include cycle between
+   directories outside `app/`. The `module-removal` CI job also removes each
+   module and builds and tests what is left.
 9. **Config key sync** (`config-sync` gate): every
    `cfg.get<T>("json.path", "ENV", default)` read in `src/` must have its
    json path in `config/config.json` AND `config/config.sample.json` (as a

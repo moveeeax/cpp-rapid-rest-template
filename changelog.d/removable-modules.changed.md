@@ -1,0 +1,1 @@
+Removing a module is now checked in CI: `python3 scripts/gates remove-module <name>` deletes its folders, registration lines and OpenAPI paths, and what is left is type-checked, compiled and tested. E-mail templates of billing moved to `templates/email/billing/`, and the production profile no longer overrides `api.public_paths`, which had dropped the public routes of modules.

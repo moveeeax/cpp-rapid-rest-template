@@ -13,7 +13,7 @@ pre-commit install
 This wires `.pre-commit-config.yaml` into a git hook. Each commit runs:
 
 - `clang-format` on touched `src/`, `tests/` C/C++ files (`-Werror`-equivalent).
-- `shellcheck` on `scripts/*.sh` and other shell-shebang files.
+- `shellcheck` on shell scripts.
 - Trailing-whitespace / final-newline / merge-conflict-marker / mixed-line-ending guards.
 - YAML / JSON parse validation.
 - A large-file guard (rejects blobs > 512 KiB).
@@ -79,7 +79,9 @@ Fragments are folded into `[Unreleased]` (and deleted) at release time by
 
 ## Code style
 
-- C++20. Header-only modules under `src/`, single `app/main.cpp` per binary.
+- C++20. Templates and small leaf code in `.hpp`, other bodies in a paired
+  `.cpp` under `src/`. Layer rules: `docs/adr/0008-feature-layout.md`;
+  adding or removing a feature: `docs/MODULES.md`.
 - `clang-format` (`.clang-format` in repo) is enforced by CI — run locally
   before pushing.
 - `clang-tidy` config in `.clang-tidy` — new code should not regress the lint
@@ -90,8 +92,10 @@ Fragments are folded into `[Unreleased]` (and deleted) at release time by
 
 ## Tests
 
-- Every new module in `src/` gets a `tests/unit/test_<module>.cpp`.
-- Integration tests (need Postgres/Redis) go in `tests/integration/` and
+- New code comes with tests. A module's tests live in
+  `tests/modules/<name>/`, the rest in `tests/`, each split into buckets by
+  directory.
+- Integration tests (need Postgres/Redis) go in an `integration/` folder and
   skip themselves (`GTEST_SKIP`) when Postgres/Redis aren't reachable.
 - Failing a new test is a blocker; flaky tests must be either fixed, marked
   `DISABLED_`, or filed as an issue.
@@ -121,8 +125,8 @@ The PR template covers:
 
 CI lives in `.github/workflows/` (GitHub Actions): build + tests, gitleaks,
 shellcheck, clang-format/clang-tidy, ASan+UBSan and TSan sanitizer builds, a
-runtime-smoke image check, helm-render, frontend checks, and the openapi-drift
-+ routes-registered + test-bucket + version-sync gates. (Spectral OpenAPI lint
+runtime-smoke image check, helm-render, frontend checks, `module-removal`, and
+the repository gates (`python3 scripts/gates`). (Spectral OpenAPI lint
 runs via pre-commit / `make lint-openapi`, not in CI.) Release images are
 Trivy-scanned and emit SBOM + provenance (`release.yml`).
 

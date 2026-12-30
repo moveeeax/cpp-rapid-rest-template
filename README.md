@@ -99,8 +99,8 @@ the value here is the integration glue, and that glue assumes containers.
 - Structured logs via spdlog with the trace-id in each access log line.
 
 **Testing**
-- 436 unit/integration tests against real Postgres + Redis, bucketed by
-  explicit suite filters (`make test-unit` runs sidecar-free).
+- Unit and integration tests, the latter against real Postgres + Redis,
+  bucketed by directory (`make test-unit` runs sidecar-free).
 - **HTTP end-to-end suite**: a real Drogon server + client exercising the
   whole middleware chain on the wire — auth gate, cookie sessions, refresh
   rotation/revocation, Idempotency-Key replay, permission bitmask, tracing
@@ -261,26 +261,19 @@ To stop everything: `make down`. To wipe volumes too (DESTRUCTIVE, drops users):
 `vcpkg.json`, `docker/` and `helm/`; `git grep -nE 'cpp[-_](api|rapid)'` lists
 them.
 
-**Add a resource** by copying the content module (`src/modules/content/`) and
-following [`docs/CONVENTIONS.md`](docs/CONVENTIONS.md):
+**Add a feature** as a module: follow [`docs/MODULES.md`](docs/MODULES.md),
+which also covers removing the modules you do not need.
 
-1. **Migration**: `migrations/NNN_<topic>.sql`, the next free number. See
-   [`migrations/README.md`](migrations/README.md).
-2. **Domain struct and repository** for anything touching SQL, as in
-   [`docs/EXAMPLES.md`](docs/EXAMPLES.md).
-3. **Controller**: include it in `src/app/Api.hpp`, add its routes to
-   `docs/openapi.yaml`.
-4. **`make dev`** — rebuilds and restarts just the app container (no full
-   stack restart, Postgres volume stays put).
-5. **`make test`** — rebuilds the test image with the docker layer cache
-   (~2 min warm) and runs the full suite. For the fastest edit-compile-test
-   loop use the native `make test-local NAME='Foo*'`; `make test-rerun`
-   re-runs the previous binaries without rebuilding (flake triage only —
-   code edits do not land in it).
-6. **Verify migrations didn't drift** — `docker compose exec app ./cpp_api_template --verify-migrations` exits
-   non-zero if anything is pending.
-7. **Background work**: register a handler in `src/app/BuiltinHandlers.cpp`
-   (or self-register with `Jobs::JobHandlerRegistrar`). Submit work with `Jobs::submit("reindex", payload)`.
+While you work:
+
+- `make dev` rebuilds and restarts just the app container (no full stack
+  restart, the Postgres volume stays).
+- `make test-local NAME='Foo*'` is the fastest edit-compile-test loop;
+  `make test` rebuilds the test image and runs the full suite;
+  `make test-rerun` re-runs the previous binaries without rebuilding (flake
+  triage only, code edits do not reach it).
+- `docker compose exec app ./cpp_api_template --verify-migrations` exits
+  non-zero if a migration is pending.
 
 ### Run the full tests
 
@@ -350,31 +343,21 @@ in their security block.
 
 ## Adding an endpoint
 
-The template already ships a full auth / RBAC / admin / audit / API-key domain
-(`AuthController`, `AccountController`, `AdminController`, `AuditController`,
-`ApiKeyController`), a content module behind `content.enabled`
-(`PostsController`, `UploadController`, `ContentPagesController`), and the
-infrastructure controllers (`HealthController`, `JobsController`) —
-you start from a working example, not a blank `src/`. For *your* resource, a
-worked CRUD stack — typed DTO + repository + controller + migration + test —
-lives in [`docs/EXAMPLES.md`](docs/EXAMPLES.md). Copy from there, don't try to
-invent it from scratch.
+A new feature is a module: see [`docs/MODULES.md`](docs/MODULES.md). To add a
+route to an existing controller:
 
-1. Add the route to a controller (existing or new) in its `api/` folder under `src/core/` or `src/modules/`:
+1. Declare it in the controller header and write the handler in the `.cpp`:
    ```cpp
    METHOD_LIST_BEGIN
    ADD_METHOD_TO(MyController::listThings, "/api/v1/things", Get);
    METHOD_LIST_END
    ```
-2. Include the controller from `src/app/Api.hpp` and describe the route in
-   `docs/openapi.yaml`. The `openapi-drift` gate fails on a `(method, path)`
-   mismatch between the spec and the controllers.
-4. If the endpoint mutates, validate inputs through `Api::Validation::*` and
-   return errors via `Api::Validation::response_400(errs)` for bulk errors or
-   `ErrorResponse::{bad_request,not_found,...}()` for single-shot.
-5. Add a test in `tests/api/` (controller methods via `TestHelpers::make_request`),
-   `tests/integration/` (real Postgres/Redis), or `tests/e2e/` (the full
-   Drogon server over real HTTP — middleware chain included).
+2. Describe it in `docs/openapi.yaml`, then run
+   `python3 scripts/gates openapi-json` and `npm run gen:api` in `frontend/`.
+   The `openapi-drift` gate fails on a `(method, path)` mismatch.
+
+Guards, validation, error mapping and tests are covered in
+[`docs/CONVENTIONS.md`](docs/CONVENTIONS.md).
 
 ## Ops CLI
 
@@ -488,7 +471,7 @@ tests/
 docker/          Dockerfile + docker-compose.yml + env presets
 helm/            Helm charts (cpp-api, cpp-worker, cpp-frontend + cpp-env umbrella), values documented
 scripts/         gates/: CI gates and the release, in Python
-docs/            openapi.yaml, CONFIG.md, EXAMPLES.md, INDEX.md, adr/, Doxyfile
+docs/            openapi.yaml, MODULES.md, CONFIG.md, INDEX.md, adr/, Doxyfile
 ```
 
 ## Dev workflow

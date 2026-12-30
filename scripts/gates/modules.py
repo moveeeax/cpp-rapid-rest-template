@@ -6,6 +6,7 @@ import re
 import shutil
 
 from common import GateError
+from openapi import openapi_json
 from source import REGEX_ROUTE, ROUTE_MACRO
 
 # Every folder a module may own. {0} is its name.
@@ -68,6 +69,7 @@ def remove(root, name):
     _edit(modules_ts, r"(?<=[\[ ])%s(, |(?=\]))" % name, "")
     _edit(modules_ts, r", \]", "]", expected=False)
     _drop_openapi_paths(root / "docs/openapi.yaml", served)
+    openapi_json(root)  # the e2e suite refuses a stale copy of the spec
 
     removed = []
     for folder in FOLDERS:

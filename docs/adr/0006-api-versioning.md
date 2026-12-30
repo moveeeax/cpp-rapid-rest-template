@@ -1,6 +1,12 @@
 # ADR 0006 — API versioning: URL-path `/api/v1` with additive-only evolution
 
-Status: Accepted — 2026-06-26 The scaffolder scripts it mentions were removed in 2026-12.
+Status: Accepted — 2026-06-26
+
+> Note (2026-12): the decision stands, but the files named below are old. The
+> scaffolder scripts and `src/api/Endpoints.hpp` are gone, controllers live in
+> `src/core/*/api/` and `src/modules/*/api/` ([0008](0008-feature-layout.md)),
+> and the two check scripts are `python3 scripts/gates openapi-drift` and
+> `python3 scripts/gates routes`.
 
 ## Context
 
