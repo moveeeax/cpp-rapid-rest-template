@@ -1,19 +1,14 @@
 /**
  * @file Enabled.hpp
  * @brief The content module's master switch (CONTENT_ENABLED, off by default).
- * @details Routes are statically registered, so handlers consult this per
- *          request and answer 404 while the module is off. Config::get() throws
+ * @details Module.cpp hands it to Platform::Feature: routes are statically
+ *          registered and answer 404 while it is false. Config::get() throws
  *          when uninitialized (tests around Core teardown): that counts as off.
  */
 
 #pragma once
 
-#include <functional>
-
-#include <drogon/HttpResponse.h>
-
 #include "platform/config/Config.hpp"
-#include "platform/utils/ErrorResponse.hpp"
 
 namespace Core {
 
@@ -24,17 +19,3 @@ inline bool content_enabled() {
 }
 
 }  // namespace Core
-
-namespace Api {
-
-/// Gate a content handler: with the module off the whole surface answers 404
-/// instead of a 500 against a missing table. Returns false after responding:
-/// `if (!require_content_enabled(callback)) return;`.
-inline bool require_content_enabled(const std::function<void(const drogon::HttpResponsePtr&)>& callback) {
-    if (Core::content_enabled())
-        return true;
-    callback(ErrorResponse::not_found("content"));
-    return false;
-}
-
-}  // namespace Api

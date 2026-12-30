@@ -88,10 +88,9 @@ Per handler:
 1. First line: a guard from `Guards.hpp` —
    `API_REQUIRE_ADMIN(req, callback)` or `API_REQUIRE_PRINCIPAL(req, callback, p)`.
    Every mutating endpoint needs one (under `AUTH_MODE=none` it's a no-op, so
-   it never gets in the way during dev — but it's there for prod). Handlers of
-   a toggleable feature module gate first with
-   `if (!require_content_enabled(callback)) return;` (see `PostsController` and
-   `modules/content/Enabled.hpp`).
+   it never gets in the way during dev — but it's there for prod). A module's
+   master switch is not checked here: `Platform::Feature` handles it
+   ([MODULES.md](MODULES.md)).
 2. UUID path params: `if (!require_valid_uuid(id, callback)) return;`
    (`Guards.hpp`) — don't hand-roll the `is_valid_uuid` + 400 pair.
 3. Parse + validate: `Validation::parse_body(req, body, callback)` then
@@ -115,6 +114,17 @@ The use case takes its storage as an interface and its outside effects as
 functions, so a unit test needs no database or Redis. Examples:
 `core/admin/app/UserAdmin`, `core/account/app/SelfService`,
 `core/auth/app/SignIn`. Plain owner-scoped CRUD stays in the controller.
+
+Storage has one shape, in the owner's `data/` folder:
+
+- `<X>Repository` holds the SQL;
+- `<X>Store` is the interface with what the use cases need;
+- `Pg<X>Store` implements it over the repositories, and a test implements it
+  with a fake. Where steps must share a transaction it is a unit of work
+  (`core/users/data/UserStore.hpp`).
+
+`modules/content/data/` is the smallest example. Code without rules calls the
+repository and needs no store.
 
 ## 5. Routes and OpenAPI
 

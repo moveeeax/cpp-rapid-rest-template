@@ -206,14 +206,6 @@ TEST_F(ContentPagesTest, SitemapExcludesDraftsAndEscapesSlug) {
 
 // ── Module gate ────────────────────────────────────────────────────────────
 
-TEST_F(ContentPagesContentDisabledTest, MarkdownFourOhFourWhenContentDisabled) {
-    // Seeding bypasses the controller, so this only proves the *handler's*
-    // own guard fires — same shape as PostsApiContentDisabledTest.
-    auto resp = getMarkdown("whatever");
-    EXPECT_EQ(resp->statusCode(), k404NotFound);
-    EXPECT_EQ(std::string(resp->body()), "# 404\n\nNot found.\n");
-}
-
 TEST_F(ContentPagesContentDisabledTest, SitemapRootOnlyWhenContentDisabled) {
     // Seeding bypasses the controller/guard (straight through the
     // repository), so a post surfacing here would mean the handler skipped

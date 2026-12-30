@@ -1,7 +1,7 @@
 /**
  * @file test_posts_api.cpp
  * @brief Integration tests for PostsController — admin CRUD, preview
- *        tokens, public JSON, and the Core::content_enabled() module gate.
+ *        tokens and public JSON.
  *
  * Needs the posts migration (006, applied unconditionally regardless of the
  * content flag — see test_post_repository.cpp) plus the roles seeded by
@@ -116,17 +116,6 @@ protected:
         auto r = createAs(admin, body);
         EXPECT_EQ(r->statusCode(), k201Created);
         return json::parse(std::string(r->body()))["data"]["id"].get<std::string>();
-    }
-};
-
-// ── Fixture: content module DISABLED (default) ──────────────────────────────
-class PostsApiContentDisabledTest : public PostsApiTest {
-protected:
-    std::string config_file_name() const override { return "posts_api_content_disabled_test_config.json"; }
-
-    void config_overrides(json& cfg) override {
-        PostsApiTest::config_overrides(cfg);
-        cfg["content"]["enabled"] = false;
     }
 };
 
@@ -278,46 +267,5 @@ TEST_F(PostsApiTest, PreviewTokenRevealsDraft) {
 }
 
 // ── Module gate ────────────────────────────────────────────────────────────
-
-TEST_F(PostsApiContentDisabledTest, AllRoutes404WhenContentDisabled) {
-    // The content_enabled() guard is the FIRST check in every handler — it
-    // fires before the admin guard, so even an anonymous request to an
-    // admin-only route gets a uniform 404 instead of leaking a 403 (which
-    // would reveal the route exists) while the module is off.
-    auto anon = TestHelpers::make_request(Get);
-
-    auto list_resp = call([&](auto cb) { controller.listPosts(anon, std::move(cb)); });
-    EXPECT_EQ(list_resp->statusCode(), k404NotFound);
-
-    auto create_resp = call([&](auto cb) {
-        controller.createPost(TestHelpers::make_request(Post, json{{"slug", "x"}, {"title", "x"}}), std::move(cb));
-    });
-    EXPECT_EQ(create_resp->statusCode(), k404NotFound);
-
-    auto get_resp =
-        call([&](auto cb) { controller.getPost(anon, std::move(cb), "00000000-0000-0000-0000-000000000000"); });
-    EXPECT_EQ(get_resp->statusCode(), k404NotFound);
-
-    auto patch_resp = call([&](auto cb) {
-        controller.updatePost(TestHelpers::make_request(Patch, json{{"title", "x"}}),
-                              std::move(cb),
-                              "00000000-0000-0000-0000-000000000000");
-    });
-    EXPECT_EQ(patch_resp->statusCode(), k404NotFound);
-
-    auto delete_resp =
-        call([&](auto cb) { controller.deletePost(anon, std::move(cb), "00000000-0000-0000-0000-000000000000"); });
-    EXPECT_EQ(delete_resp->statusCode(), k404NotFound);
-
-    auto preview_resp =
-        call([&](auto cb) { controller.previewToken(anon, std::move(cb), "00000000-0000-0000-0000-000000000000"); });
-    EXPECT_EQ(preview_resp->statusCode(), k404NotFound);
-
-    auto public_list_resp = call([&](auto cb) { controller.publicListPosts(anon, std::move(cb)); });
-    EXPECT_EQ(public_list_resp->statusCode(), k404NotFound);
-
-    auto public_get_resp = call([&](auto cb) { controller.publicGetPost(anon, std::move(cb), "whatever"); });
-    EXPECT_EQ(public_get_resp->statusCode(), k404NotFound);
-}
 
 }  // namespace

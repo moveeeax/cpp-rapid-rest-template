@@ -15,8 +15,12 @@
 
 #pragma once
 
+#include <vector>
+
 #include <drogon/HttpRequest.h>
 #include <drogon/HttpResponse.h>
+
+#include "platform/module/Feature.hpp"
 
 namespace Api {
 
@@ -64,6 +68,11 @@ void register_rate_limit();
 void register_csrf();
 
 void register_idempotency();
+
+/// 404 for the routes of a switched-off feature (FeatureSwitch.hpp). Register
+/// after auth, rate limit and CSRF, so those answer first, and before
+/// idempotency, which must not take a lock for a request refused here.
+void register_feature_switches(const std::vector<Platform::Feature>& features);
 
 /**
  * @brief Middleware that rejects POST/PUT/PATCH with non-JSON Content-Type.

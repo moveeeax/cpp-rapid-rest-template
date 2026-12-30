@@ -18,6 +18,12 @@ struct Feature {
     const char* name;
     /// Comma-separated routes that need no session; they are rate-limited.
     const char* public_paths = "";
+    /// Comma-separated routes served only while enabled() is true; the rest of
+    /// the time they answer 404 (platform/http/FeatureSwitch). Same syntax as
+    /// public_paths: exact, or a prefix ending in *.
+    const char* routes = "";
+    /// The module's master switch. nullptr: the feature is always on.
+    bool (*enabled)() = nullptr;
     /// Runs once at startup, after the mailer. Throws to refuse to boot.
     void (*initialize)() = nullptr;
     /// Adds the job types the worker runs for this feature.

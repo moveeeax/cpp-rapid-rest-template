@@ -35,8 +35,10 @@ TypeScript export. `remove-module` relies on that.
    controller from `src/app/Api.hpp`, not from `Module.cpp`: the worker links
    features and must not serve their routes.
 4. If the module can be switched off, add `Enabled.hpp` with a
-   `<name>.enabled` key and check it first in every handler (see
-   `modules/content/Enabled.hpp`).
+   `<name>.enabled` key and set `.enabled` and `.routes` in `Module.cpp` (see
+   `modules/content`). Switched-off routes answer 404 before the handler, so
+   handlers do not check. The `routes` gate fails on a controller route that
+   `.routes` misses.
 5. Each new config key goes into `config/config.json`,
    `config/config.sample.json` and a row in [CONFIG.md](CONFIG.md)
    (`python3 scripts/gates config-sync` checks these). To deploy it, also add

@@ -60,8 +60,9 @@ namespace Api {
  *            4. csrf          — cheap, cookie-only, runs on the authenticated
  *                               surface.
  *            5. rate limit
- *            6. idempotency   — needs the principal that auth stamped.
- *            7. cors          — answers the OPTIONS preflight.
+ *            6. feature switches — 404 for a switched-off module.
+ *            7. idempotency   — needs the principal that auth stamped.
+ *            8. cors          — answers the OPTIONS preflight.
  *
  *          Tracing is registered on the pre-handling path so the server span
  *          is opened only for requests that will actually reach a handler.

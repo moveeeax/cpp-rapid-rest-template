@@ -14,13 +14,8 @@
  *          "billing.enabled" / env BILLING_ENABLED, off by default).
  *          Core::initialize() calls Billing::initialize() so an enabled
  *          module with missing PayPal credentials fails at boot, not on the
- *          first request. Gate every HTTP handler of this module on its
- *          FIRST line, before any auth guard — the standard module idiom:
- *
- *              if (!Core::billing_enabled()) {
- *                  callback(ErrorResponse::not_found("billing"));
- *                  return;
- *              }
+ *          first request. Module.cpp gives the switch and the routes to
+ *          Platform::Feature, which answers 404 while the module is off.
  */
 
 #pragma once

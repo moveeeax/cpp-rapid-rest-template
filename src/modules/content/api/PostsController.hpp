@@ -1,11 +1,9 @@
 /**
  * @file PostsController.hpp
  * @brief Post CRUD endpoints.
- *        Admin-gated; follows docs/CONVENTIONS.md. Every handler is gated
- *        by Core::content_enabled() — the whole content module is off by
- *        default (CONTENT_ENABLED=false), so a deploy that hasn't run the
- *        posts migration yet returns 404 instead of a 500 against a missing
- *        table.
+ *        Admin-gated; follows docs/CONVENTIONS.md.
+ *        With the content module off (CONTENT_ENABLED=false, the default) these
+ *        routes answer 404 before the handler runs (Module.cpp).
  *
  * Declarations only — the handler bodies live in PostsController.cpp
  * (compiled once into app_core; ADR 0003 as amended 2026-08-22). The route

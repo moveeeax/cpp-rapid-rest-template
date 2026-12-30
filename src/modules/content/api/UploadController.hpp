@@ -10,10 +10,8 @@
  *        origin configured (storage.public_base_url) the URL is absolute and
  *        the read route is dead weight: it 404s.
  *
- *        Every handler is gated by Core::content_enabled() first — same
- *        module-off contract as PostsController/ContentPagesController: with
- *        the content module disabled, every route here (including the public
- *        read route) 404s instead of touching Storage.
+ *        With the content module off every route here answers 404 before the
+ *        handler runs (Module.cpp).
  *
  *        Declarations only — the handler bodies live in UploadController.cpp
  *        (compiled once into app_core; ADR 0003 as amended 2026-08-22). The

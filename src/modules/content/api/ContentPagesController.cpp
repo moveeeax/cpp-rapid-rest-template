@@ -21,10 +21,6 @@ namespace Api {
 void ContentPagesController::post_markdown(const HttpRequestPtr& req,
                                            std::function<void(const HttpResponsePtr&)>&& callback,
                                            const std::string& slug) {
-    if (!Core::content_enabled()) {
-        callback(not_found_markdown());
-        return;
-    }
     with_repo_errors(callback, "post_markdown", [&] {
         auto found = PostsController::resolve_post(slug, req->getParameter("preview"));
         if (!found) {

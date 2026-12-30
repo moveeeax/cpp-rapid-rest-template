@@ -11,6 +11,8 @@
 
 #include <spdlog/spdlog.h>
 
+#include "app/Features.hpp"
+
 namespace Api {
 
 void register_controllers() {
@@ -21,6 +23,7 @@ void register_controllers() {
     middleware::register_auth();
     middleware::register_csrf();
     middleware::register_rate_limit();
+    middleware::register_feature_switches(Features::all());
     middleware::register_idempotency();
     middleware::register_cors();
     middleware::register_security_headers();

@@ -13,7 +13,6 @@
 #include <nlohmann/json.hpp>
 
 #include "core/users/data/UserRepository.hpp"
-#include "modules/billing/Enabled.hpp"
 #include "modules/billing/api/AdminBillingRequests.hpp"
 #include "modules/billing/data/BillingMetricsRepository.hpp"
 #include "modules/billing/data/BillingRepository.hpp"
@@ -33,8 +32,6 @@ using json = nlohmann::json;
 
 void AdminBillingController::listPayments(const HttpRequestPtr& req,
                                           std::function<void(const HttpResponsePtr&)>&& callback) {
-    if (!require_billing_enabled(callback))
-        return;
     API_REQUIRE_ADMIN(req, callback);
     const auto page = parse_page_params(req, /*default_limit=*/50, /*max_limit=*/200);
 
@@ -53,8 +50,6 @@ void AdminBillingController::listPayments(const HttpRequestPtr& req,
 
 void AdminBillingController::listPackages(const HttpRequestPtr& req,
                                           std::function<void(const HttpResponsePtr&)>&& callback) {
-    if (!require_billing_enabled(callback))
-        return;
     API_REQUIRE_ADMIN(req, callback);
     with_repo_errors(callback, "admin billing listPackages", [&] {
         Repositories::PackageRepository repo;
@@ -67,8 +62,6 @@ void AdminBillingController::listPackages(const HttpRequestPtr& req,
 
 void AdminBillingController::createPackage(const HttpRequestPtr& req,
                                            std::function<void(const HttpResponsePtr&)>&& callback) {
-    if (!require_billing_enabled(callback))
-        return;
     API_REQUIRE_ADMIN(req, callback);
     json body;
     if (!Validation::parse_body(req, body, callback))
@@ -96,8 +89,6 @@ void AdminBillingController::createPackage(const HttpRequestPtr& req,
 void AdminBillingController::updatePackage(const HttpRequestPtr& req,
                                            std::function<void(const HttpResponsePtr&)>&& callback,
                                            const std::string& id) {
-    if (!require_billing_enabled(callback))
-        return;
     API_REQUIRE_ADMIN(req, callback);
     if (!require_valid_uuid(id, callback))
         return;
@@ -128,8 +119,6 @@ void AdminBillingController::updatePackage(const HttpRequestPtr& req,
 void AdminBillingController::deletePackage(const HttpRequestPtr& req,
                                            std::function<void(const HttpResponsePtr&)>&& callback,
                                            const std::string& id) {
-    if (!require_billing_enabled(callback))
-        return;
     API_REQUIRE_ADMIN(req, callback);
     if (!require_valid_uuid(id, callback))
         return;
@@ -143,8 +132,6 @@ void AdminBillingController::deletePackage(const HttpRequestPtr& req,
 
 void AdminBillingController::getSettings(const HttpRequestPtr& req,
                                          std::function<void(const HttpResponsePtr&)>&& callback) {
-    if (!require_billing_enabled(callback))
-        return;
     API_REQUIRE_ADMIN(req, callback);
     with_repo_errors(callback, "admin billing getSettings", [&] {
         Repositories::BillingSettingsRepository repo;
@@ -155,8 +142,6 @@ void AdminBillingController::getSettings(const HttpRequestPtr& req,
 
 void AdminBillingController::updateSettings(const HttpRequestPtr& req,
                                             std::function<void(const HttpResponsePtr&)>&& callback) {
-    if (!require_billing_enabled(callback))
-        return;
     API_REQUIRE_ADMIN(req, callback);
     json body;
     if (!Validation::parse_body(req, body, callback))
@@ -186,8 +171,6 @@ void AdminBillingController::updateSettings(const HttpRequestPtr& req,
 void AdminBillingController::adjustWallet(const HttpRequestPtr& req,
                                           std::function<void(const HttpResponsePtr&)>&& callback,
                                           const std::string& id) {
-    if (!require_billing_enabled(callback))
-        return;
     API_REQUIRE_ADMIN(req, callback);
     if (!require_valid_uuid(id, callback))
         return;
@@ -225,8 +208,6 @@ void AdminBillingController::adjustWallet(const HttpRequestPtr& req,
 
 void AdminBillingController::metrics(const HttpRequestPtr& req,
                                      std::function<void(const HttpResponsePtr&)>&& callback) {
-    if (!require_billing_enabled(callback))
-        return;
     API_REQUIRE_ADMIN(req, callback);
 
     // ?period=day|week|month, default week; anything else -> 400. Checked
@@ -288,13 +269,6 @@ void AdminBillingController::metrics(const HttpRequestPtr& req,
 
         callback(Response::ok({{"data", data}}));
     });
-}
-
-bool AdminBillingController::require_billing_enabled(const std::function<void(const HttpResponsePtr&)>& callback) {
-    if (Core::billing_enabled())
-        return true;
-    callback(ErrorResponse::not_found("billing"));
-    return false;
 }
 
 std::string AdminBillingController::actor_of(const HttpRequestPtr& req) {

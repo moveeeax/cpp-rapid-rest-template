@@ -3,8 +3,7 @@
  * @brief Admin billing API: sale-package CRUD, the runtime rate/bounds
  *        settings, the payments ledger view, manual wallet adjustments, and
  *        the business-metrics aggregate.
- * @details Every handler: module guard (require_billing_enabled) →
- *          API_REQUIRE_ADMIN → Api::with_repo_errors — same shape as
+ * @details Every handler: API_REQUIRE_ADMIN → Api::with_repo_errors — same shape as
  *          BillingController and AdminController. Every mutation (package
  *          create/update/delete, settings update, manual adjust) writes a
  *          Security::Audit::record() row AFTER its own write succeeds,
@@ -128,11 +127,6 @@ public:
     void metrics(const HttpRequestPtr& req, std::function<void(const HttpResponsePtr&)>&& callback);
 
 private:
-    /// Module gate — same contract as BillingController::require_billing_enabled
-    /// (kept controller-local because Guards.hpp has no generic per-module
-    /// variant).
-    static bool require_billing_enabled(const std::function<void(const HttpResponsePtr&)>& callback);
-
     /// Acting admin's principal subject for the audit trail ("" when auth off).
     static std::string actor_of(const HttpRequestPtr& req);
 
