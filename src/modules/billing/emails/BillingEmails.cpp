@@ -98,7 +98,7 @@ void receipt(const Domain::User& user,
         ctx["new_balance"] = new_balance;
         ctx["payment_id"] = payment_id;
         ctx["date"] = date;
-        detail::send_rendered("billing_receipt", "Your top-up receipt", user, ctx);
+        detail::send_rendered("billing/receipt", "Your top-up receipt", user, ctx);
     } catch (const std::exception& e) {
         spdlog::warn("BillingEmails::receipt: failed for {}: {}", Utils::Strings::mask_email(user.email), e.what());
     }
@@ -121,7 +121,7 @@ void refund(const Domain::User& user,
         ctx["new_balance"] = new_balance;
         ctx["payment_id"] = payment_id;
         ctx["date"] = date;
-        detail::send_rendered("billing_refund", kind_label + " processed", user, ctx);
+        detail::send_rendered("billing/refund", kind_label + " processed", user, ctx);
     } catch (const std::exception& e) {
         spdlog::warn("BillingEmails::refund: failed for {}: {}", Utils::Strings::mask_email(user.email), e.what());
     }
@@ -138,7 +138,7 @@ void failed(const Domain::User& user,
         ctx["currency"] = currency;
         ctx["reason"] = reason;
         ctx["date"] = date;
-        detail::send_rendered("billing_failed", "Your payment could not be completed", user, ctx);
+        detail::send_rendered("billing/failed", "Your payment could not be completed", user, ctx);
     } catch (const std::exception& e) {
         spdlog::warn("BillingEmails::failed: failed for {}: {}", Utils::Strings::mask_email(user.email), e.what());
     }
@@ -154,7 +154,7 @@ void adjustment(const Domain::User& user,
         ctx["reason"] = reason;
         ctx["new_balance"] = new_balance;
         ctx["date"] = detail::now_iso8601();
-        detail::send_rendered("billing_adjustment", "Your wallet balance was adjusted", user, ctx);
+        detail::send_rendered("billing/adjustment", "Your wallet balance was adjusted", user, ctx);
     } catch (const std::exception& e) {
         spdlog::warn("BillingEmails::adjustment: failed for {}: {}", Utils::Strings::mask_email(user.email), e.what());
     }

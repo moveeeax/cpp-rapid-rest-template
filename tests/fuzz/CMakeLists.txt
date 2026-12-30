@@ -9,7 +9,6 @@
 # for the config expander) exactly so this works:
 #
 #   fuzz_traceparent   <- src/platform/observability/Trace.cpp      (std only)
-#   fuzz_decimal_cents <- src/modules/billing/paypal/PayPalParse.cpp      (std only)
 #   fuzz_path_match    <- src/platform/utils/Strings.cpp            (std only;
 #                         normalize_path_for_metrics is header-only)
 #   fuzz_config_expand <- src/platform/config/ConfigExpand.cpp       (std + nlohmann)
@@ -53,7 +52,13 @@ get_filename_component(FUZZ_REPO_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../.." ABSOLU
 set(FUZZ_SAN_FLAGS -fsanitize=fuzzer,address,undefined)
 
 function(add_fuzz_target name)
-    add_executable(${name} ${name}.cpp ${ARGN})
+    # A harness in this folder is <name>.cpp; a module passes its own as a full
+    # path in ARGN.
+    set(harness "")
+    if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/${name}.cpp)
+        set(harness ${name}.cpp)
+    endif()
+    add_executable(${name} ${harness} ${ARGN})
     target_include_directories(${name} PRIVATE ${FUZZ_REPO_ROOT}/src)
     target_compile_options(${name} PRIVATE
         ${FUZZ_SAN_FLAGS}
@@ -65,9 +70,14 @@ function(add_fuzz_target name)
 endfunction()
 
 add_fuzz_target(fuzz_traceparent   ${FUZZ_REPO_ROOT}/src/platform/observability/Trace.cpp)
-add_fuzz_target(fuzz_decimal_cents ${FUZZ_REPO_ROOT}/src/modules/billing/paypal/PayPalParse.cpp)
 add_fuzz_target(fuzz_path_match    ${FUZZ_REPO_ROOT}/src/platform/utils/Strings.cpp)
 add_fuzz_target(fuzz_config_expand ${FUZZ_REPO_ROOT}/src/platform/config/ConfigExpand.cpp)
+
+# Modules bring their harnesses in tests/modules/<name>/fuzz/fuzz.cmake.
+file(GLOB module_fuzzers ${FUZZ_REPO_ROOT}/tests/modules/*/fuzz/fuzz.cmake)
+foreach(module_fuzzer IN LISTS module_fuzzers)
+    include(${module_fuzzer})
+endforeach()
 
 # nlohmann/json for the config expander: reuse the project's target when
 # embedded; standalone, take the distro/homebrew package (config mode), or

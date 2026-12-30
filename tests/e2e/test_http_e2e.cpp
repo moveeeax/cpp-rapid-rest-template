@@ -33,41 +33,16 @@
 #include "app/Api.hpp"
 #include "app/Core.hpp"
 #include "core/users/domain/Role.hpp"
-#include "openapi_check.hpp"
+#include "e2e/e2e_server.hpp"
 #include "platform/security/Auth.hpp"
 #include "platform/security/Jwt.hpp"
 #include "test_helpers.hpp"
 
 using json = nlohmann::json;
 using namespace drogon;
+using namespace E2E;
 
 namespace {
-
-constexpr const char* kSecret = "e2e-test-jwt-secret-0123456789-abcdef";  // >=32 chars (Auth boot guard)
-constexpr uint16_t kPort = 18098;
-
-bool g_env_ok = false;
-
-std::string base_url() {
-    return "http://127.0.0.1:" + std::to_string(kPort);
-}
-
-/**
- * Dedicated event loop for every HttpClient in this binary.
- *
- * newHttpClient(url) with no explicit loop falls back to app().getLoop() — a
- * lazily constructed static EventLoop that binds to whichever thread touches
- * it first. That races the server thread's app().run(): if the main thread
- * (client) constructs it first, run() aborts with trantor's "It is forbidden
- * to run loop on threads other than event-loop thread" FATAL. Keeping clients
- * on a private loop means the main thread never touches the app loop at all.
- */
-trantor::EventLoop* client_loop() {
-    static trantor::EventLoopThread th("e2eClient");
-    static const bool started = (th.run(), true);
-    (void)started;
-    return th.getLoop();
-}
 
 /**
  * Boots Core + Drogon exactly once for the whole binary. Tests skip when
@@ -90,12 +65,6 @@ public:
         cfg["mail"]["enabled"] = false;
         cfg["database"]["migrations_enabled"] = true;
         cfg["database"]["migrations_dir"] = "migrations";
-        // Content module: enable so PostsController/ContentPagesController
-        // routes aren't 404'd by Core::content_enabled(). No explicit
-        // "api.public_paths" override exists in this config to extend — this
-        // suite relies on the built-in default, where the content module
-        // declares /posts/* and /sitemap.xml (modules/content/Module.cpp).
-        cfg["content"]["enabled"] = true;
 
         config_path_ = TestHelpers::create_temp_config(cfg.dump(2), "e2e_test_config.json");
         Core::initialize(config_path_);
@@ -134,81 +103,6 @@ private:
     std::string config_path_;
     std::thread server_thread_;
 };
-
-#define REQUIRE_E2E_ENV() \
-    if (!g_env_ok)        \
-    GTEST_SKIP() << "Postgres/Redis sidecars unavailable — e2e server not started"
-
-// ---------------------------------------------------------------------------
-// Small sync-request helpers.
-// ---------------------------------------------------------------------------
-
-HttpResponsePtr send(const HttpRequestPtr& req) {
-    auto client = HttpClient::newHttpClient(base_url(), client_loop());
-    auto [ok, resp] = client->sendRequest(req, /*timeout=*/5.0);
-    EXPECT_EQ(ok, ReqResult::Ok) << "transport error talking to e2e server";
-    EXPECT_NE(resp, nullptr);
-    return resp;
-}
-
-HttpRequestPtr json_post(const std::string& path, const json& body) {
-    auto req = HttpRequest::newHttpRequest();
-    req->setMethod(Post);
-    req->setPath(path);
-    req->setBody(body.dump());
-    req->setContentTypeCode(CT_APPLICATION_JSON);
-    return req;
-}
-
-json body_of(const HttpResponsePtr& resp) {
-    return json::parse(std::string(resp->getBody()));
-}
-
-/**
- * Validate a real response body against the schema docs/openapi.yaml declares
- * for (method, spec path template, ACTUAL status). Thin adapter over
- * OpenApiCheck::expect_matches_schema — see tests/e2e/openapi_check.hpp for
- * the supported schema subset and the explicit-SKIP discipline.
- */
-void expect_matches_schema(const HttpResponsePtr& resp, const std::string& method, const std::string& spec_path) {
-    ASSERT_NE(resp, nullptr);
-    OpenApiCheck::expect_matches_schema(
-        std::string(resp->getBody()), method, spec_path, static_cast<int>(resp->statusCode()));
-}
-
-struct SessionCookies {
-    std::string access;
-    std::string refresh;
-};
-
-SessionCookies cookies_of(const HttpResponsePtr& resp) {
-    SessionCookies out;
-    for (const auto& [name, c] : resp->getCookies()) {
-        if (name.find("access") != std::string::npos)
-            out.access = c.value();
-        else if (name.find("refresh") != std::string::npos)
-            out.refresh = c.value();
-    }
-    return out;
-}
-
-void attach_session(const HttpRequestPtr& req, const SessionCookies& sc) {
-    const auto& cookie_cfg = Security::Auth::get().config().cookies;
-    if (!sc.access.empty())
-        req->addCookie(cookie_cfg.access_name, sc.access);
-    if (!sc.refresh.empty())
-        req->addCookie(cookie_cfg.refresh_name, sc.refresh);
-}
-
-SessionCookies register_and_login(const std::string& email, const std::string& password) {
-    auto reg = send(json_post("/api/v1/auth/register", {{"email", email}, {"password", password}}));
-    EXPECT_EQ(reg->statusCode(), k201Created) << reg->getBody();
-    expect_matches_schema(reg, "POST", "/api/v1/auth/register");
-    auto login = send(json_post("/api/v1/auth/login", {{"email", email}, {"password", password}}));
-    EXPECT_EQ(login->statusCode(), k200OK) << login->getBody();
-    expect_matches_schema(login, "POST", "/api/v1/auth/login");
-    return cookies_of(login);
-}
 
 // ---------------------------------------------------------------------------
 // Tests
@@ -291,18 +185,18 @@ TEST(HttpE2E, ContentTypeComparisonIsCaseInsensitive) {
 TEST(HttpE2E, MultipartPassesContentTypeGate) {
     // Uploads are multipart/form-data — the JSON content-type gate must let
     // them through to the auth/controller layers. An anonymous multipart POST
-    // to the admin upload route therefore dies at AUTH (401), not at the gate
+    // to an admin route therefore dies at AUTH (401), not at the gate
     // (415). Regression: the gate once 415'd every upload before the
     // controller's own validation ever ran.
     REQUIRE_E2E_ENV();
     auto req = HttpRequest::newHttpRequest();
     req->setMethod(Post);
-    req->setPath("/api/v1/admin/uploads");
+    req->setPath("/api/v1/admin/users");
     req->setBody("--x\r\nContent-Disposition: form-data; name=\"file\"\r\n\r\nhi\r\n--x--\r\n");
     req->setContentTypeString("multipart/form-data; boundary=x");
     auto resp = send(req);
     EXPECT_EQ(resp->statusCode(), k401Unauthorized) << resp->getBody();
-    expect_matches_schema(resp, "POST", "/api/v1/admin/uploads");
+    expect_matches_schema(resp, "POST", "/api/v1/admin/users");
 }
 
 TEST(HttpE2E, AuthMiddlewareGuardsNonPublicPaths) {
@@ -444,62 +338,6 @@ TEST(HttpE2E, AdminGateChecksPermissionBitmask) {
     auto user_resp = send(as_user);
     EXPECT_EQ(user_resp->statusCode(), k403Forbidden);
     expect_matches_schema(user_resp, "GET", "/api/v1/admin/users");
-}
-
-TEST(HttpE2E, PostMarkdownServedOverWire) {
-    REQUIRE_E2E_ENV();
-    const auto now = Utils::Time::now_epoch_seconds();
-    json admin_claims = {{"sub", "e2e-content-admin"},
-                         {"iat", now},
-                         {"exp", now + 600},
-                         {"permissions", Domain::Permission::kAdminister}};
-    const auto admin_jwt = Security::Auth::issue_hs256_jwt(admin_claims, kSecret);
-
-    auto create = json_post("/api/v1/posts",
-                            {{"slug", "e2e-markdown-post"},
-                             {"title", "E2E Markdown Post"},
-                             {"body", "Hello from the wire."},
-                             {"status", "published"}});
-    create->addHeader("Authorization", "Bearer " + admin_jwt);
-    auto create_resp = send(create);
-    ASSERT_EQ(create_resp->statusCode(), k201Created) << create_resp->getBody();
-    expect_matches_schema(create_resp, "POST", "/api/v1/posts");
-
-    auto req = HttpRequest::newHttpRequest();
-    req->setPath("/posts/e2e-markdown-post");
-    auto resp = send(req);
-    ASSERT_EQ(resp->statusCode(), k200OK) << resp->getBody();
-    EXPECT_NE(resp->getHeader("content-type").find("text/markdown"), std::string::npos)
-        << resp->getHeader("content-type");
-    const std::string body(resp->getBody());
-    EXPECT_EQ(body.rfind("# ", 0), 0u) << body;  // starts with "# "
-}
-
-TEST(HttpE2E, SitemapListsPublishedPost) {
-    REQUIRE_E2E_ENV();
-    const auto now = Utils::Time::now_epoch_seconds();
-    json admin_claims = {{"sub", "e2e-content-admin-2"},
-                         {"iat", now},
-                         {"exp", now + 600},
-                         {"permissions", Domain::Permission::kAdminister}};
-    const auto admin_jwt = Security::Auth::issue_hs256_jwt(admin_claims, kSecret);
-
-    auto create = json_post(
-        "/api/v1/posts",
-        {{"slug", "e2e-sitemap-post"}, {"title", "E2E Sitemap Post"}, {"body", "Body."}, {"status", "published"}});
-    create->addHeader("Authorization", "Bearer " + admin_jwt);
-    auto create_resp = send(create);
-    ASSERT_EQ(create_resp->statusCode(), k201Created);
-    expect_matches_schema(create_resp, "POST", "/api/v1/posts");
-
-    auto req = HttpRequest::newHttpRequest();
-    req->setPath("/sitemap.xml");
-    auto resp = send(req);
-    ASSERT_EQ(resp->statusCode(), k200OK) << resp->getBody();
-    EXPECT_NE(resp->getHeader("content-type").find("application/xml"), std::string::npos)
-        << resp->getHeader("content-type");
-    const std::string body(resp->getBody());
-    EXPECT_NE(body.find("/posts/e2e-sitemap-post</loc>"), std::string::npos) << body;
 }
 
 }  // namespace

@@ -17,7 +17,7 @@ import { useApiMutation } from '@/platform/hooks/useApiMutation';
 import { useErrorToast } from '@/platform/hooks/useErrorToast';
 import { api } from '@/platform/lib/api/client';
 import { billingKeys } from '@/modules/billing/lib/queryKeys';
-import type { BillingPackage, PublicWalletEntry } from '@/platform/lib/api/types';
+import type { BillingPackage, PublicWalletEntry } from '@/modules/billing/lib/types';
 import { creditsForAmount, dollarsToCents, formatCents } from '@/modules/billing/lib/money';
 
 const HISTORY_PER_PAGE = 20;
