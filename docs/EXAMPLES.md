@@ -378,7 +378,7 @@ Two wiring steps the drift checker holds you to:
 2. Add a row to `Api::get_endpoints()` in **`src/app/Endpoints.hpp`** (the
    route registry, moved out of `Api.hpp`) and a matching path block in
    `docs/openapi.yaml` — one row per `ADD_METHOD_TO`. Skip either and
-   `scripts/check-openapi-drift.sh` / `scripts/check-routes-registered.sh`
+   the `openapi-drift` and `routes` gates
    turn CI red.
 
 ---

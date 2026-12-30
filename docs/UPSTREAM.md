@@ -52,16 +52,15 @@ Rules the script enforces / relies on:
 - `.template-version` in a fork means "last template release synced" — it is
   **not** your fork's own release version. Put `TEMPLATE_FORK=1`
   into `project.env`: it makes the fork's inherited
-  `release.sh` / `check-version-sync.sh` leave the stamp alone.
+  release and version gates leave the stamp alone.
 
 ## Pulling: what to watch when you merge template updates
 
 - **Release notes / CHANGELOG.md** are the merge guide — every behavior
   change is listed there per version. Sync release-by-release (`--to` each
   version in turn) when many releases have piled up; conflicts stay small.
-- The CI gates protect you during the merge: `check-openapi-drift`,
-  `check-routes-registered`, `check-test-buckets`, `check-version-sync`,
-  `check-frontend-nginx-sync`, `check-helm-render` all run on your PR, so a
+- The CI gates protect you during the merge: `python3 scripts/gates` and
+  `helm-render` all run on your PR, so a
   half-merged invariant fails loudly instead of shipping. Run them locally
   after resolving conflicts, before committing.
 - `vcpkg.json` `builtin-baseline` and `docker/Dockerfile` `ARG VCPKG_REF`
@@ -93,8 +92,8 @@ KZ tax PDF" → yours.)
 ## What the template promises in return
 
 - Every release tarball self-identifies: `.template-version` inside it
-  matches the release tag (`scripts/release.sh` bumps it,
-  `check-version-sync.sh` gates it), so `sync-upstream.sh`'s three-way base
+  matches the release tag (`gates release` bumps it,
+  the `versions` gate checks it), so `sync-upstream.sh`'s three-way base
   is always honest.
 - Fixes land as focused PRs with downstream-fork commit references, so your
   conflict hunks are small.

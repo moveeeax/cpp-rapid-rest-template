@@ -30,7 +30,7 @@ Inside `core/<name>` and `modules/<name>` the folders are `api/` (HTTP),
 `domain/` (types and rules), `data/` (SQL), and `emails/` or `jobs/` where
 needed. The frontend repeats the four roots under `frontend/src/`.
 
-Dependencies, enforced by `scripts/check-module-deps.sh`:
+Dependencies, enforced by `python3 scripts/gates module-deps`:
 
 | From | May include |
 |---|---|

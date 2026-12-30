@@ -15,10 +15,9 @@ There are no code generators. Copy the closest existing feature
   added|changed|fixed|removed|security; bullet text WITHOUT the leading
   `- `, format: `changelog.d/README.md`) — parallel-safe, two PRs never
   conflict; editing `[Unreleased]` directly stays legal.
-  `./scripts/assemble-changelog.sh --check` gates fragment FORMAT in CI
-  (fragments themselves are optional).
-- Release: `./scripts/release.sh <ver>` — folds `changelog.d/` fragments
-  into `[Unreleased]` (assemble-changelog.sh), retitles it to
+  CI gates fragment FORMAT (fragments themselves are optional).
+- Release: `python3 scripts/gates release <ver>` — folds `changelog.d/` fragments
+  into `[Unreleased]`, retitles it to
   `## [<ver>] — date` with a fresh empty `[Unreleased]` on top (a heading
   retitled by hand is accepted too), then bumps every other version point
   in one command (CMakeLists + 9 helm tag pins + 4 Chart.yaml appVersions +
@@ -27,27 +26,27 @@ There are no code generators. Copy the closest existing feature
   template fixes by three-way patching between release tarballs (base =
   `.template-version` stamp), so degit forks without shared git history get
   conflict markers instead of silent overwrites. In a fork, `project.env`
-  `TEMPLATE_FORK=1` makes release.sh/check-version-sync leave the stamp to
+  `TEMPLATE_FORK=1` makes the release and version gates leave the stamp to
   the sync script (docs/UPSTREAM.md).
 
 ## Invariants the CI gates enforce
 
 1. **Route triple-sync:** every `ADD_METHOD_TO` in a controller must also
    appear in `Api::get_endpoints()` (`src/app/Endpoints.hpp`) **and** in
-   `docs/openapi.yaml`. `scripts/check-openapi-drift.sh` and
-   `scripts/check-routes-registered.sh` fail CI on any mismatch. Response
+   `docs/openapi.yaml`. The `openapi-drift` and
+   `routes` gates fail CI on any mismatch. Response
    BODIES are checked too: the e2e bucket validates real responses against
    the spec's schemas (`tests/e2e/openapi_check.hpp`, subset validator).
    It reads `tests/e2e/openapi.gen.json` — a committed conversion of
    `docs/openapi.yaml`; after editing the spec run
-   `./scripts/gen-openapi-json.sh` and commit both, or the e2e test
+   `python3 scripts/gates openapi-json` and commit both, or the e2e test
    `OpenApiSpec.GenJsonIsFreshAndLoadable` fails on the stale hash stamp.
 2. **API versioning (ADR 0006):** business routes live under `/api/v1`;
    Probe routes (`/healthz`,
    `/ready`, `/health`, `/metrics`) stay unversioned.
 3. **Source layout (ADR 0003, amended 2026-08-22):** leaf utilities, domain
-   structs and ALL template code stay header-only in `.hpp`; modules past
-   the `scripts/bench-incremental.sh` threshold get their non-template
+   structs and ALL template code stay header-only in `.hpp`; heavy modules
+   get their non-template
    bodies de-inlined into a paired `.cpp` compiled ONCE into the `app_core`
    STATIC library (CMake picks up any `src/**/*.cpp` via GLOB — no CMake
    edit needed; billing is de-inlined, more modules follow by measured
@@ -55,7 +54,7 @@ There are no code generators. Copy the closest existing feature
    controller `.hpp` — the route gates grep only headers.
 4. **One error shape:** `{error, status, message, ...}` everywhere — use
    `ErrorResponse::*` / `Api::Validation::*`, never hand-rolled error JSON.
-5. **Test buckets by directory** (`scripts/check-test-buckets.sh`):
+5. **Test buckets by directory** (`test-buckets` gate):
    `tests/unit` (no services), `tests/integration` (real Postgres/Redis),
    `tests/api` (controller via `TestHelpers::make_request`), `tests/e2e`
    (real HTTP server, separate binary).
@@ -66,11 +65,11 @@ There are no code generators. Copy the closest existing feature
    placeholders, env overrides everything (`docs/CONFIG.md` is the full
    table). gitleaks gates CI; `make prod-check` gates the prod profile.
    Helm credential defaults stay EMPTY (deploys pass them via `--set`;
-   `scripts/check-helm-render.sh` asserts no tracked overlay renders a
+   the `helm-render` gate asserts no tracked overlay renders a
    non-empty credential Secret). In `.gitleaks.toml` the `[extend]
    useDefault` block is load-bearing — without it gitleaks v8 scans with
    zero rules; allowlist by VALUE regex, never by path.
-8. **Module dependency DAG** (`scripts/check-module-deps.sh`): every
+8. **Module dependency DAG** (`module-deps` gate): every
    cross-directory `#include` in `src/` must be an edge declared in
    `docs/adr/0008-feature-layout.md`. Hard rules: `utils/` includes only `utils/`;
    `app/Core.hpp` (the composition root) is included ONLY by
@@ -81,7 +80,7 @@ There are no code generators. Copy the closest existing feature
    curl bootstrap lives in `platform/utils/CurlInit.hpp`). `app/Api.hpp` is included
    only by binary entry points (app/main.cpp, tests/e2e) — tests include the
    specific controller header they exercise.
-9. **Config key sync** (`scripts/check-config-sync.sh`): every
+9. **Config key sync** (`config-sync` gate): every
    `cfg.get<T>("json.path", "ENV", default)` read in `src/` must have its
    json path in `config/config.json` AND `config/config.sample.json` (as a
    `${ENV:-default}` placeholder matching the code default) and its ENV
@@ -97,17 +96,12 @@ There are no code generators. Copy the closest existing feature
 
 1. `make fmt` — clang-format in place (refuses to run unless clang-format
    is major 17, the CI pin; fix: `pip install clang-format==17.0.6`)
-2. `./scripts/check-openapi-drift.sh && ./scripts/check-routes-registered.sh
-   && ./scripts/check-test-buckets.sh && ./scripts/check-version-sync.sh
-   && ./scripts/check-frontend-nginx-sync.sh && ./scripts/check-module-deps.sh
-   && ./scripts/check-config-sync.sh && ./scripts/assemble-changelog.sh --check`
-   — seconds, no build.
-   Touched a `check-*` script (or assemble-changelog.sh)? Also run
-   `./scripts/check-selftest.sh` —
-   plants 20 breakages and requires every gate to catch and name them
-   (needs helm+yq; in CI `gate-selftest` self-scopes to diffs touching
-   `scripts/`, `helm/` or `.github/workflows/`, with a nightly
-   unconditional backstop in `.github/workflows/gates-nightly.yml`)
+2. `python3 scripts/gates` — every fast gate, seconds, no build. One at a
+   time: `python3 scripts/gates --help`. Touched `scripts/gates/`? Also run
+   `python3 -m unittest discover -s scripts/gates` (needs helm and PyYAML; in
+   CI `gate-selftest` self-scopes to diffs touching `scripts/`, `helm/` or
+   `.github/workflows/`, with a nightly backstop in
+   `.github/workflows/gates-nightly.yml`)
 3. `make lint-openapi` — spectral over `docs/openapi.yaml`
 4. `make test` — rebuild (docker layer cache) + full suite, ~2 min warm;
    what CI runs. `make test-quick` is an honest alias for it. `make
@@ -158,7 +152,7 @@ CI; the fork enables it per `docs/RENDER-GATE.md`.
   `Chart.yaml` appVersions and the `.template-version` stamp (template repo
   only — a fork's stamp is owned by `sync-upstream.sh`), and must match the
   newest CHANGELOG heading
-  (`scripts/check-version-sync.sh` gates all of them; `scripts/release.sh`
+  (the `versions` gate covers all of them; `gates release`
   bumps all of them).
 - Don't change the error-response shape without updating `docs/openapi.yaml`.
 - Don't accumulate with a self-referencing upsert through

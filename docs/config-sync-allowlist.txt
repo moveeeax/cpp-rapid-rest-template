@@ -1,4 +1,4 @@
-# Exceptions for scripts/check-config-sync.sh — every line carries its reason.
+# Exceptions for the config-sync gate (scripts/gates) — every line carries its reason.
 #
 # Two entry kinds:
 #   triple <json.path> <ENV_NAME>   a real config read the extractor regex

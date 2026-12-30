@@ -3,7 +3,7 @@
  * @brief Bodies for src/app/HealthController.hpp — compiled once into
  *        app_core. Contract and probe semantics are documented on the
  *        declarations in the header. Core::* comes in transitively through
- *        the header — check-module-deps.sh's CORE_HPP_ALLOWED permits the
+ *        the header — the module-deps gate's CORE_HPP_ALLOWED permits the
  *        direct app/Core.hpp include only there.
  */
 

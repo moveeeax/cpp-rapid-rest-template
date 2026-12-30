@@ -22,11 +22,10 @@ question instead of grepping the tree.
 | [`CONFIG.md`](CONFIG.md) | Single table mapping every JSON key ↔ env var ↔ default |
 | [`TESTING.md`](TESTING.md) | Test buckets (unit/integration/api/e2e), day-to-day loops incl. the `.devcontainer` zero-setup inner loop, coverage, nightly libFuzzer targets (`tests/fuzz/`), the disabled-race note |
 | [`UPSTREAM.md`](UPSTREAM.md) | Fork↔template sync: `scripts/sync-upstream.sh` (three-way tarball patching for degit forks, `.template-version` stamp), git merge for full-history forks, the backport-candidate discipline for giving generic fixes back |
-| [`BENCHMARKS.md`](BENCHMARKS.md) | How to measure latency/throughput/footprint (`make bench` + presets) + a results template |
 | [`PATTERNS-FROM-FLASK-BASE.md`](PATTERNS-FROM-FLASK-BASE.md) | Authoritative list of patterns lifted from flask-base (file-level mapping included) |
 | [`../src/modules/billing/data/Wallet.hpp`](../src/modules/billing/data/Wallet.hpp) | Billing module core (PayPal top-ups → credit wallet): append-only ledger, idempotent capture/refund — the canonical example of the no-self-referencing-upsert accumulation pattern. Controllers in `src/modules/billing/api/BillingController.hpp` / `AdminBillingController.hpp`, transactional emails in `src/modules/billing/emails/BillingEmails.hpp` |
-| [`openapi.yaml`](openapi.yaml) | OpenAPI 3.1 spec for every registered route. `scripts/check-openapi-drift.sh` keeps it honest; `frontend/npm run gen:api` consumes it for typed client |
-| [`config-sync-allowlist.txt`](config-sync-allowlist.txt) | Commented exceptions for `scripts/check-config-sync.sh`: config reads the extractor regex can't see, and keys deliberately absent from the config jsons |
+| [`openapi.yaml`](openapi.yaml) | OpenAPI 3.1 spec for every registered route. The `openapi-drift` gate keeps it honest; `frontend/npm run gen:api` consumes it for typed client |
+| [`config-sync-allowlist.txt`](config-sync-allowlist.txt) | Commented exceptions for the `config-sync` gate: config reads the extractor regex can't see, and keys deliberately absent from the config jsons |
 | [`Doxyfile`](Doxyfile) | `make docs` configuration; output goes to `docs/html/` (gitignored) |
 | [`superpowers/`](superpowers/) | Design specs + implementation plans: the ACTIVE modularity target design (`specs/2026-08-22-modularity-design.md`) and archived past waves (content module, bench nightly, hygiene/hardening) |
 
@@ -88,25 +87,10 @@ question instead of grepping the tree.
 
 | Script | Purpose |
 |---|---|
-| `check-openapi-drift.sh` | Verify `Api::get_endpoints()` (src/app/Endpoints.hpp) ↔ `docs/openapi.yaml` (method, path) |
-| `check-routes-registered.sh` | Verify every controller ADD_METHOD_TO route is in `Api::get_endpoints()` (symmetric to the OpenAPI drift check) |
-| `check-test-buckets.sh` | Verify test suites sit in the right bucket — classified by DIRECTORY, fails on a suite-name clash across unit/integration |
-| `check-version-sync.sh` | Verify `project(VERSION …)` in CMakeLists.txt, the 9 helm image-tag pins (`helm/cpp-env/values{,-demo,-stage}.yaml`) and the 4 `Chart.yaml` `appVersion` fields all match the newest released CHANGELOG heading (`[Unreleased]` on top stays green) |
-| `release.sh` | One-command release: folds `changelog.d/` fragments into `[Unreleased]`, retitles it to `## [<ver>] — date` (accepts a hand-retitled heading too), bumps every version point (CMakeLists + 9 helm tag pins + 4 appVersions); verifies with check-version-sync.sh, commits nothing |
-| `assemble-changelog.sh` | Fold `changelog.d/<topic>.<type>.md` fragments into CHANGELOG's `[Unreleased]` (creates `###` sections in Keep-a-Changelog order, deletes consumed fragments); `--check` validates fragment format only — CI runs it, fragments themselves stay optional |
-| `check-frontend-nginx-sync.sh` | Verify `frontend/nginx.conf` and the helm cpp-frontend ConfigMap agree on the proxied backend routes |
-| `check-module-deps.sh` | Verify every cross-directory `#include` in `src/` is an edge declared in `docs/adr/0008-feature-layout.md`; hard-forbids `utils -> *`, non-entry-point includes of `app/Core.hpp`, and `webhooks -> email` |
-| `check-config-sync.sh` | Verify every config read in `src/` (`cfg.get<T>("path", "ENV", …)` + getenv) exists in `config/config.json` AND `config/config.sample.json` and is documented in `docs/CONFIG.md`; flags stale doc rows and stale helm env lines (exceptions: `docs/config-sync-allowlist.txt`) |
-| `check-helm-render.sh` | Render the cpp-env umbrella with CI values and assert deploy-path invariants (ports, hosts, empty credential defaults) |
+| `gates/` | `python3 scripts/gates [command]`: every CI gate, `release`, `assemble`, `openapi-json`, `env-check`, `prod-check`; `--help` lists them, `test_gates.py` proves they bite |
 | `check-artifact.py` | Content + leaked-template-syntax gate over ONE rendered artifact's extracted text (opt-in, for document-rendering forks — see docs/RENDER-GATE.md) |
 | `render-artifacts.sh` | Loop for the opt-in artifact gate: render every `templates/render/*/fixtures/*.json` via `RENDER_CMD`/`EXTRACT_CMD`, then gate with `check-artifact.py`; zero fixtures = failure |
 | `check-artifact-selftest.sh` | Mandatory selftest for the artifact gate: healthy example (incl. hostile data fixture) must PASS, two counted mutations must be caught and named |
-| `check-selftest.sh` | Prove all nine gate scripts bite (the eight `check-*` gates + `assemble-changelog.sh --check`): plant 20 known breakages in scratch copies, require each gate to fail AND name it (control-pass first, counted mutators, a no-op mutation is itself a failure; needs helm+yq) |
-| `prod-check.sh` | Pre-deploy assertions on a production config (auth, secrets, TLS, fail-closed) |
-| `lint-openapi.sh` | Spectral lint with project ruleset |
 | `make-jwt.sh` | Mint a dev HS256 JWT (no Python/Node deps) |
 | `smoke.sh` | curl through critical endpoints (health, traceparent, validation, metrics) |
-| `bench.sh` | wrk benchmark with config presets |
-| `bench-ci.sh` | CI/nightly benchmark orchestrator — emits the JSON github-action-benchmark reads (`wrk2bench.sh` converts wrk output; `bench-incremental.sh` measures warm rebuild times) |
 | `deploy-demo.sh` | Deploy / update the public demo environment (cpp-env umbrella) |
-| `env-check.sh` | Report unset `${VAR}` placeholders in config without defaults |

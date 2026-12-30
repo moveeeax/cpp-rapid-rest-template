@@ -5,7 +5,6 @@ and start writing endpoints instead of reinventing auth, rate limiting, tracing,
 
 <!-- Live badges point at the canonical repo; a fork replaces or drops them. -->
 [![CI](https://github.com/moveeeax/cpp-rapid-rest-template/actions/workflows/ci.yml/badge.svg)](https://github.com/moveeeax/cpp-rapid-rest-template/actions/workflows/ci.yml)
-[![benchmarks](https://img.shields.io/badge/benchmarks-trend-blue)](https://moveeeax.github.io/cpp-rapid-rest-template/dev/bench/)
 [![release](https://img.shields.io/github/v/release/moveeeax/cpp-rapid-rest-template)](https://github.com/moveeeax/cpp-rapid-rest-template/releases)
 ![C++20](https://img.shields.io/badge/C%2B%2B-20-blue.svg)
 ![Drogon](https://img.shields.io/badge/Drogon-HTTP%20Framework-green.svg)
@@ -59,10 +58,6 @@ the handler so you don't spend the first month rebuilding it:
 boring-but-mandatory production middleware, deployed via Docker/K8s.
 **Poor fit:** gRPC-first systems, GUI apps, embedded targets without Docker —
 the value here is the integration glue, and that glue assumes containers.
-
-Performance is the reason to be here, and it's hardware-specific — measure it on
-yours with `make bench`; [docs/BENCHMARKS.md](docs/BENCHMARKS.md) has the
-methodology and a results template.
 
 
 ## What's in the box
@@ -376,7 +371,7 @@ invent it from scratch.
 2. Register the new route in `Api::get_endpoints()` in `src/app/Endpoints.hpp`
    (the route registry, surfaced at `/`).
 3. Update `docs/openapi.yaml` — manually, and CI holds you to it:
-   `scripts/check-openapi-drift.sh` fails the pipeline on any
+   `python3 scripts/gates openapi-drift` fails the pipeline on any
    (method, path) mismatch between spec and `Api::get_endpoints()`.
 4. If the endpoint mutates, validate inputs through `Api::Validation::*` and
    return errors via `Api::Validation::response_400(errs)` for bulk errors or
@@ -496,7 +491,7 @@ tests/
 
 docker/          Dockerfile + docker-compose.yml + env presets
 helm/            Helm charts (cpp-api, cpp-worker, cpp-frontend + cpp-env umbrella), values documented
-scripts/         CI gates, release, bench and smoke helpers
+scripts/         gates/ (CI gates and release, Python), smoke and deploy helpers
 docs/            openapi.yaml, CONFIG.md, EXAMPLES.md, INDEX.md, adr/, Doxyfile
 ```
 

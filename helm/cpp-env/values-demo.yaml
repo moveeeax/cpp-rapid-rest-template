@@ -22,7 +22,7 @@
 # Deploy with scripts/deploy-demo.sh — it bootstraps the shared-PG role/db,
 # reads the shared Redis password from ns `db`, generates the app secrets and
 # passes everything via --set, so nothing sensitive is committed (and
-# check-helm-render.sh asserts this file renders no non-empty credential).
+# the helm-render gate asserts this file renders no non-empty credential).
 #
 #   ./scripts/deploy-demo.sh
 #

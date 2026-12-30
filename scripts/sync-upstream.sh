@@ -300,10 +300,7 @@ Next steps:
   2. read the template's CHANGELOG.md for the crossed versions — it is the
      merge guide for anything surprising
   3. run the template's gates before committing (they ship in this sync):
-       make fmt && ./scripts/check-openapi-drift.sh \
-         && ./scripts/check-routes-registered.sh \
-         && ./scripts/check-test-buckets.sh \
-         && ./scripts/check-version-sync.sh && make test
+       make fmt && python3 scripts/gates && make test
   4. commit EVERYTHING (including .template-version) as one commit, e.g.:
        git commit -am 'chore(template-sync): pull template <base> -> <target>'
 EOF

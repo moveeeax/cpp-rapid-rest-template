@@ -176,7 +176,7 @@ AuthConfig load_config_from_global() {
     // HS256 key is brute-forceable offline → token forgery → full admin. The
     // same master secret derives the email-link token keys (Tokens.hpp), so this
     // guards both surfaces. 32 bytes matches the HMAC-SHA256 output size and the
-    // prod-check.sh threshold (which is opt-in and didn't cover this path).
+    // prod-check threshold (which is opt-in and didn't cover this path).
     if (cfg.mode == AuthMode::Jwt && cfg.jwt_secret.size() < 32) {
         throw std::runtime_error("auth.mode=jwt but JWT_SECRET is shorter than 32 chars — use a strong random secret");
     }

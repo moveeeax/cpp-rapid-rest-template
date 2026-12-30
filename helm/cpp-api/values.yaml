@@ -258,7 +258,7 @@ content:
 # PAYPAL_CLIENT_ID, PAYPAL_CLIENT_SECRET (via the chart Secret),
 # PAYPAL_WEBHOOK_ID, PAYPAL_RETURN_URL, PAYPAL_CANCEL_URL.
 # clientSecret MUST stay empty here — deploys pass it via --set or an
-# external secret (scripts/check-helm-render.sh asserts no tracked overlay
+# external secret (the helm-render gate asserts no tracked overlay
 # renders a non-empty credential Secret).
 # ---------------------------------------------------------------
 billing:

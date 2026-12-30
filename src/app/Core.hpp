@@ -9,7 +9,7 @@
  * jobs, Kafka, PayPal, mailer, storage, OTel/prometheus, ...) into the
  * including TU — those includes moved to Core.cpp. Only the binary entry
  * points and app/HealthController.hpp may include this header
- * (check-module-deps rule 2); everyone else consults the tiny
+ * (the module-deps gate); everyone else consults the tiny
  * core/Modules.hpp for the module switches / shutdown flag.
  */
 
