@@ -4,8 +4,8 @@
 
 #include <nlohmann/json.hpp>
 
-#include "app/Endpoints.hpp"
 #include "app/HealthController.hpp"
+#include "app/Routes.hpp"
 #include "test_helpers.hpp"
 
 using json = nlohmann::json;
@@ -34,7 +34,15 @@ TEST_F(RootEndpointTest, GetRoot) {
     EXPECT_TRUE(body.contains("version"));
     EXPECT_TRUE(body.contains("endpoints"));
     EXPECT_TRUE(body["endpoints"].is_array());
-    // The discovery endpoint must reflect the registry exactly — comparing
-    // against the single source of truth instead of a magic count.
-    EXPECT_EQ(body["endpoints"].size(), Api::get_endpoints().size());
+    // Discovery reports what Drogon registered, preflights left out.
+    EXPECT_EQ(body["endpoints"].size(), Api::list_routes().size());
+    const auto has = [&](const char* method, const char* path) {
+        for (const auto& e : body["endpoints"]) {
+            if (e["method"] == method && e["path"] == path)
+                return true;
+        }
+        return false;
+    };
+    EXPECT_TRUE(has("GET", "/healthz"));
+    EXPECT_TRUE(has("POST", "/api/v1/auth/login"));
 }

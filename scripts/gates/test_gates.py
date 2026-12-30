@@ -32,7 +32,6 @@ NGINX_PATHS = ("frontend/nginx.conf", "helm/cpp-frontend/templates/configmap.yam
 CONFIG_PATHS = ("src", "config/config.json", "config/config.sample.json", "docs/CONFIG.md",
                 "docs/config-sync-allowlist.txt", "helm/cpp-api/templates/deployment.yaml",
                 "helm/cpp-worker/templates/deployment.yaml")
-JOBS_ROW = '{"GET", "/api/v1/jobs", "List jobs"},'
 
 
 def edit(tree, path, pattern, replacement, expected=1, count=0):
@@ -73,13 +72,13 @@ class GateCase(unittest.TestCase):
 
 
 class SourceGates(GateCase):
-    PATHS = ("src/app/Endpoints.hpp", "docs/openapi.yaml")
+    PATHS = ("src", "docs/openapi.yaml")
 
-    def test_registry_ghost_route(self):
+    def test_undocumented_route(self):
         self.assert_bites(
             source.openapi_drift, self.PATHS,
-            lambda t: edit(t, "src/app/Endpoints.hpp", re.escape(JOBS_ROW),
-                           JOBS_ROW + '\n        {"GET", "/api/v1/selftest-ghost", "ghost"},'),
+            lambda t: append(t, "src/app/HealthController.hpp",
+                             'ADD_METHOD_TO(HealthController::ghost, "/api/v1/selftest-ghost", Get);'),
             "missing from openapi.yaml", "get /api/v1/selftest-ghost")
 
     def test_spec_method_flip(self):
@@ -87,21 +86,20 @@ class SourceGates(GateCase):
             source.openapi_drift, self.PATHS,
             lambda t: edit(t, "docs/openapi.yaml", r"(?m)^(  /api/v1/jobs:\n)    get:", r"\1    put:"),
             "missing from openapi.yaml", "get /api/v1/jobs",
-            "not registered in Api::get_endpoints()", "put /api/v1/jobs")
+            "no controller serves", "put /api/v1/jobs")
 
-    def test_rogue_controller_route(self):
+    def test_unversioned_route(self):
         self.assert_bites(
             source.routes, ("src",),
             lambda t: append(t, "src/app/HealthController.hpp",
-                             'ADD_METHOD_TO(HealthController::ghost, "/api/v1/selftest-ghost", Get);'),
-            "MISSING from Api::get_endpoints() (Endpoints.hpp): GET /api/v1/selftest-ghost")
-
-    def test_unversioned_registry_row(self):
-        self.assert_bites(
-            source.routes, ("src",),
-            lambda t: edit(t, "src/app/Endpoints.hpp", re.escape(JOBS_ROW),
-                           JOBS_ROW + '\n        {"GET", "/api/selftest-unversioned", "planted"},'),
+                             'ADD_METHOD_TO(HealthController::ghost, "/api/selftest-unversioned", Get);'),
             "UNVERSIONED API route(s)", "/api/selftest-unversioned")
+
+    def test_module_named_outside_the_lists(self):
+        self.assert_bites(
+            source.module_deps, ("src",),
+            lambda t: append(t, "src/app/Core.cpp", '#include "modules/billing/Module.hpp"'),
+            "only app/Api.hpp and app/Features.cpp name modules")
 
     def test_bucket_duplicate_in_integration(self):
         self.assert_bites(

@@ -111,9 +111,8 @@ void print_usage() {
 // in indent and path column width: --print-routes emits a flush-left, wider
 // table; the server boot banner indents each row under "Endpoints:".
 void print_endpoint_list(const char* indent, int path_width) {
-    for (const auto& ep : Api::get_endpoints()) {
-        std::cout << indent << std::left << std::setw(7) << ep.method << std::setw(path_width) << ep.path
-                  << ep.description << "\n";
+    for (const auto& route : Api::list_routes()) {
+        std::cout << indent << std::left << std::setw(7) << route.method << std::setw(path_width) << route.path << "\n";
     }
 }
 

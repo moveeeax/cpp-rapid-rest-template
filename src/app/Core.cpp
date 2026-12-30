@@ -24,12 +24,8 @@
 
 #include <nlohmann/json.hpp>
 
-#include "core/account/PublicPaths.hpp"
+#include "app/Features.hpp"
 #include "core/account/data/UsedTokenRepository.hpp"
-#include "core/auth/PublicPaths.hpp"
-#include "modules/billing/PublicPaths.hpp"
-#include "modules/billing/paypal/PayPalClient.hpp"
-#include "modules/content/PublicPaths.hpp"
 #include "platform/cache/Cache.hpp"
 #include "platform/db/Database.hpp"
 #include "platform/db/Migrations.hpp"
@@ -120,14 +116,11 @@ void Application::initialize(const std::string& config_path, InitMode mode) {
         // Jobs::submit("email", payload) → worker → Mailer::send.
         // It's also useful in synchronous paths during dev.
         Email::initialize();
-        // Billing after Mailer (its flows enqueue emails). initialize()
-        // validates billing.paypal.* and THROWS when billing.enabled=true
-        // but client_id/client_secret/webhook_id are empty — an enabled
-        // billing module with missing credentials fails HERE, at boot,
-        // instead of 500ing on the first checkout or webhook delivery.
-        // With billing disabled it installs an inert default client and
-        // validates nothing (see src/modules/billing/paypal/PayPalClient.hpp).
-        Billing::initialize();
+        // Features come after the mailer: their startup may send mail.
+        for (const auto& feature : Features::all()) {
+            if (feature.initialize)
+                feature.initialize();
+        }
         register_default_health_checks_();
 
         initialized = true;
@@ -412,8 +405,12 @@ void Application::init_messaging_(Config::AppConfig& cfg) {
 }
 
 void Application::init_security_() {
-    Security::PublicPaths::set_feature_paths(std::string(PublicRoutes::kAuth) + "," + PublicRoutes::kAccount + "," +
-                                             PublicRoutes::kContent + "," + PublicRoutes::kBilling);
+    std::string paths;
+    for (const auto& feature : Features::all()) {
+        if (*feature.public_paths)
+            paths += (paths.empty() ? "" : ",") + std::string(feature.public_paths);
+    }
+    Security::PublicPaths::set_feature_paths(paths);
     Security::Auth::initialize();
     Security::RateLimit::initialize();
     Security::Idempotency::initialize();

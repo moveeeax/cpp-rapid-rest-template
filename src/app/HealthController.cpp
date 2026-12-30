@@ -13,7 +13,7 @@
 
 #include <nlohmann/json.hpp>
 
-#include "app/Endpoints.hpp"
+#include "app/Routes.hpp"
 #include "platform/lifecycle/Shutdown.hpp"
 #include "platform/utils/ErrorResponse.hpp"
 
@@ -76,8 +76,8 @@ void HealthController::health(const HttpRequestPtr&, std::function<void(const Ht
 
 void RootController::getRoot(const HttpRequestPtr&, std::function<void(const HttpResponsePtr&)>&& callback) {
     json endpoints_json = json::array();
-    for (const auto& ep : get_endpoints()) {
-        endpoints_json.push_back({{"method", ep.method}, {"path", ep.path}, {"description", ep.description}});
+    for (const auto& route : list_routes()) {
+        endpoints_json.push_back({{"method", route.method}, {"path", route.path}});
     }
     callback(Response::ok(
         {{"message", "C++ API Template"}, {"version", version_or_unknown()}, {"endpoints", endpoints_json}}));

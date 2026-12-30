@@ -408,7 +408,7 @@ CreditResult adjust(const std::string& user_id,
  * natural idempotency key as @p reference: a job id, an order id, a request
  * id); the template only guarantees that whatever that charge is, it can
  * never post twice, never overdraw, and never desync the ledger from the
- * cache. docs/openapi.yaml and Api::get_endpoints() are intentionally
+ * cache. docs/openapi.yaml and the controllers are intentionally
  * untouched.
  *
  * Same canonical write pattern as every other writer in this file:

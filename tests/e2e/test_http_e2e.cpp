@@ -94,7 +94,7 @@ public:
         // routes aren't 404'd by Core::content_enabled(). No explicit
         // "api.public_paths" override exists in this config to extend — this
         // suite relies on the built-in default, where the content module
-        // declares /posts/* and /sitemap.xml (modules/content/PublicPaths.hpp).
+        // declares /posts/* and /sitemap.xml (modules/content/Module.cpp).
         cfg["content"]["enabled"] = true;
 
         config_path_ = TestHelpers::create_temp_config(cfg.dump(2), "e2e_test_config.json");

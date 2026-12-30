@@ -17,8 +17,8 @@
 triple jobs.dlq_metric_refresh_sec JOBS_DLQ_METRIC_REFRESH_SEC
 triple jobs.queue_metric_refresh_sec JOBS_QUEUE_METRIC_REFRESH_SEC
 
-# Both defaults are assembled from the feature route lists
-# (platform/security/PublicPaths.hpp). A copy in the json would override them,
+# Both defaults are assembled from the feature modules
+# (Platform::Feature::public_paths). A copy in the json would override them,
 # and a present-but-empty placeholder would empty the set. Env or code only.
 absent-json api.public_paths
 absent-json rate_limit.protected_paths

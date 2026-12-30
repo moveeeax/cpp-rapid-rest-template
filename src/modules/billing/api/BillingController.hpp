@@ -35,7 +35,7 @@
  *
  * POST .../paypal/webhook — PayPal server-to-server notification, NOT a
  * user request:
- *   - Public (modules/billing/PublicPaths.hpp + config/config.json
+ *   - Public (modules/billing/Module.cpp + config/config.json
  *     api.public_paths — BOTH, see that file's comment on why the config key
  *     overrides rather than merges) and CSRF-exempt by construction:
  *     Security::Csrf::passes() short-circuits on an empty access cookie, and
