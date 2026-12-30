@@ -52,11 +52,18 @@ public:
     virtual std::optional<Domain::Role> role(int id) = 0;
     virtual std::optional<Domain::Role> default_role() = 0;
     virtual std::optional<Domain::User> find(const std::string& id) = 0;
+    virtual std::optional<Domain::User> find_by_email(const std::string& email) = 0;
     virtual std::vector<Domain::User> list(int limit, int offset) = 0;
     virtual long count() = 0;
     virtual Domain::User create(const NewUser& user) = 0;
     virtual void update(const std::string& id, const UserPatch& patch) = 0;
     virtual void remove(const std::string& id) = 0;
+    /// False when there is no such user.
+    virtual bool mark_confirmed(const std::string& id) = 0;
+    virtual void set_password_hash(const std::string& id, const std::string& hash) = 0;
+    /// Sets the first password of a pending invite and confirms it. False when
+    /// the user is not a pending invite, so a link cannot reset a live account.
+    virtual bool redeem_invite(const std::string& id, const std::string& password_hash) = 0;
     virtual void audit(const AuditNote& note) = 0;
 };
 

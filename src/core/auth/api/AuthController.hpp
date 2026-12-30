@@ -22,15 +22,14 @@
 #pragma once
 
 #include <functional>
-#include <optional>
 #include <string>
 
 #include <drogon/HttpController.h>
 
 #include <nlohmann/json_fwd.hpp>
 
-#include "core/users/domain/User.hpp"
-#include "platform/security/Auth.hpp"
+#include "core/auth/app/SignIn.hpp"
+#include "core/users/data/PgUserStore.hpp"
 
 namespace Api {
 
@@ -94,26 +93,10 @@ public:
     void me(const HttpRequestPtr& req, std::function<void(const HttpResponsePtr&)>&& callback);
 
 private:
-    struct Session {
-        std::string access;
-        std::string refresh;
-    };
+    /// The use cases wired to PostgreSQL, Redis and the mail queue.
+    Identity::SignIn sign_in_(const HttpRequestPtr& req);
 
-    static std::string make_jti();
-
-    /**
-     * @brief Mint access + refresh JWTs, write refresh JTI to Redis.
-     *        Returns nullopt if Redis write fails — refresh would be
-     *        unverifiable, so we'd rather refuse the login than mint a
-     *        permanently-invalid session.
-     */
-    std::optional<Session> mint_session(const Domain::User& user);
-
-    static bool is_refresh_live(const Security::Auth::AuthConfig& cfg, const std::string& jti);
-
-    static void revoke_jti(const Security::Auth::AuthConfig& cfg, const std::string& jti);
-
-    static void revoke_refresh(const Security::Auth::AuthConfig& cfg, const std::string& refresh_token);
+    Users::PgUserUnitOfWork users_;
 };
 
 }  // namespace Api

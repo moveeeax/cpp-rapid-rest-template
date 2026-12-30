@@ -206,28 +206,24 @@ public:
             [&](auto& txn) { return create_in(txn, email, password_hash, first_name, last_name, role_id, confirmed); });
     }
 
+    template <typename Txn>
+    static void set_password_hash_in(Txn& txn, const std::string& id, const std::string& hash) {
+        auto r = txn.exec_params("UPDATE users SET password_hash = $1 WHERE id = $2 RETURNING id", hash, id);
+        if (r.empty())
+            throw UserNotFound{};
+    }
+
     void update_password_hash(const std::string& id, const std::string& new_hash) {
         Database::get().execute_write([&](auto& txn) {
-            auto r = txn.exec_params("UPDATE users SET password_hash = $1 WHERE id = $2 RETURNING id", new_hash, id);
-            if (r.empty())
-                throw UserNotFound{};
+            set_password_hash_in(txn, id, new_hash);
             return 0;
         });
     }
 
-    /**
-     * @brief Mark the user confirmed. Idempotent — re-confirming a
-     *        confirmed user is a no-op, returns true.
-     * @note Deliberately returns bool (false = no such user) instead of
-     *       throwing UserNotFound like the other mutators: confirmation is a
-     *       fire-once flow where "no row" is an expected branch the caller
-     *       maps to 404, not an exceptional repo error.
-     */
-    bool mark_confirmed(const std::string& id) {
-        return Database::get().execute_write([&](auto& txn) {
-            auto r = txn.exec_params("UPDATE users SET confirmed = TRUE WHERE id = $1 RETURNING id", id);
-            return !r.empty();
-        });
+    template <typename Txn>
+    static bool mark_confirmed_in(Txn& txn, const std::string& id) {
+        auto r = txn.exec_params("UPDATE users SET confirmed = TRUE WHERE id = $1 RETURNING id", id);
+        return !r.empty();
     }
 
     /**
@@ -240,51 +236,14 @@ public:
      * @return true if the invite was redeemed; false if no pending invite
      *         matched (already redeemed, already confirmed, or gone).
      */
-    bool redeem_invite(const std::string& id, const std::string& password_hash) {
-        return Database::get().execute_write([&](auto& txn) {
-            auto r = txn.exec_params(
-                "UPDATE users SET password_hash = $1, confirmed = TRUE "
-                "WHERE id = $2 AND confirmed = FALSE AND password_hash IS NULL RETURNING id",
-                password_hash,
-                id);
-            return !r.empty();
-        });
-    }
-
-    /**
-     * @brief Change email. Throws DuplicateEmail on unique-violation,
-     *        UserNotFound if the user is gone.
-     */
-    void change_email(const std::string& id, const std::string& new_email) {
-        detail::translate_sql(
-            [&] {
-                return Database::get().execute_write([&](auto& txn) {
-                    auto r = txn.exec_params("UPDATE users SET email = $1 WHERE id = $2 RETURNING id", new_email, id);
-                    if (r.empty())
-                        throw UserNotFound{};
-                    return 0;
-                });
-            },
-            detail::throw_on<DuplicateEmail>("23505"));
-    }
-
-    /**
-     * @brief Admin partial update — email / role / names in ONE statement
-     *        (and therefore one transaction), so a constraint failure can't
-     *        leave a half-applied patch the way three sequential mutations
-     *        could. Pass nullopt to keep a field's current value.
-     *        Throws DuplicateEmail (23505) and UserNotFound like the
-     *        single-field mutators.
-     */
-    void admin_update(const std::string& id,
-                      const std::optional<std::string>& email,
-                      std::optional<int> role_id,
-                      const std::optional<std::string>& first_name,
-                      const std::optional<std::string>& last_name) {
-        Database::get().execute_write([&](auto& txn) {
-            update_in(txn, id, email, role_id, first_name, last_name);
-            return 0;
-        });
+    template <typename Txn>
+    static bool redeem_invite_in(Txn& txn, const std::string& id, const std::string& password_hash) {
+        auto r = txn.exec_params(
+            "UPDATE users SET password_hash = $1, confirmed = TRUE "
+            "WHERE id = $2 AND confirmed = FALSE AND password_hash IS NULL RETURNING id",
+            password_hash,
+            id);
+        return !r.empty();
     }
 
     void change_role(const std::string& id, int new_role_id) {

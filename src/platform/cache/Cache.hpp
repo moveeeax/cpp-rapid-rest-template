@@ -82,7 +82,7 @@ std::unique_ptr<Redis> make_sentinel_client(const std::string& master_name,
  * sw::redis::Error, log a warning and return a false/empty default, so a
  * Redis outage degrades features instead of failing requests. Callers that
  * need the failure signal must check the RETURN VALUE (see
- * AuthController::mint_session). Two deliberate exceptions: incr()/decr()
+ * Identity::SignIn). Two deliberate exceptions: incr()/decr()
  * RETHROW — counters silently stuck at a default would corrupt rate
  * accounting. Direct get_client() calls bypass all of this: wrap them in
  * try/catch yourself.

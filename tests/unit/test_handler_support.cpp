@@ -103,6 +103,18 @@ TEST(WithRepoErrors, UnknownDomainNotFoundMapsByBase) {
     EXPECT_NE(cap.message.find("widget"), std::string::npos);
 }
 
+TEST(WithRepoErrors, UnauthorizedMaps401) {
+    auto cap = run([] { throw Repositories::UnauthorizedError("revoked"); });
+    EXPECT_EQ(cap.status, 401);
+    EXPECT_EQ(cap.error, "revoked");
+}
+
+TEST(WithRepoErrors, UnavailableMaps503) {
+    auto cap = run([] { throw Repositories::UnavailableError("misconfigured", "default role missing"); });
+    EXPECT_EQ(cap.status, 503);
+    EXPECT_EQ(cap.error, "misconfigured");
+}
+
 TEST(WithRepoErrors, UnexpectedExceptionMaps500) {
     auto cap = run([] { throw std::runtime_error("boom"); });
     EXPECT_EQ(cap.status, 500);

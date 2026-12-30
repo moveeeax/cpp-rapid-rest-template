@@ -9,7 +9,7 @@
  *          `<prefix>user:<sub>` so revoke_all() can sweep them.
  *
  *          All ops are best-effort (Redis fail-open); callers that need the
- *          fail-closed signal (mint_session) check the bool return.
+ *          fail-closed signal (Identity::SignIn) check the bool return.
  */
 
 #pragma once
@@ -34,7 +34,7 @@ inline std::string user_set_key(const Auth::CookieConfig& cfg, const std::string
 /**
  * @brief Record a freshly-issued refresh JTI as live + index it under the
  *        user. Returns false if the live-marker write failed (Redis down) —
- *        mint_session treats that as fail-closed.
+ *        sign-in treats that as fail-closed.
  */
 inline bool record(const Auth::CookieConfig& cfg, const std::string& sub, const std::string& jti, int ttl_sec) {
     if (!Cache::is_initialized())

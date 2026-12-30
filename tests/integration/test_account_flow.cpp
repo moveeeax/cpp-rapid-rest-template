@@ -190,7 +190,7 @@ TEST_F(AccountFlowTest, changeEmailTokenSwapsAddress) {
     EXPECT_FALSE(by_old.has_value());
 }
 
-// ── One-shot replay rejection (R3 #19: used_tokens / consume_once) ───────────
+// ── One-shot replay rejection (R3 #19: used_tokens) ───────────
 // The DB-authoritative one-shot must reject a second submit of the same token.
 
 TEST_F(AccountFlowTest, confirmTokenRejectsReplay) {

@@ -3,54 +3,15 @@
  * @brief The admin user use cases against an in-memory store: no database.
  */
 
-#include <map>
-
 #include <gtest/gtest.h>
 
 #include "core/admin/app/UserAdmin.hpp"
+#include "fake_user_store.hpp"
 #include "platform/db/RepoErrors.hpp"
 
 namespace {
 
-class FakeStore : public Users::UserStore, public Users::UserUnitOfWork {
-public:
-    std::map<std::string, Domain::User> users;
-    std::vector<Users::AuditNote> notes;
-
-    void read(const std::function<void(Users::UserStore&)>& work) override { work(*this); }
-    void write(const std::function<void(Users::UserStore&)>& work) override { work(*this); }
-
-    std::optional<Domain::Role> role(int id) override {
-        if (id != 1)
-            return std::nullopt;
-        Domain::Role r;
-        r.id = 1;
-        r.name = "User";
-        return r;
-    }
-    std::optional<Domain::Role> default_role() override { return role(1); }
-    std::optional<Domain::User> find(const std::string& id) override {
-        const auto it = users.find(id);
-        return it == users.end() ? std::nullopt : std::optional<Domain::User>(it->second);
-    }
-    std::vector<Domain::User> list(int, int) override { return {}; }
-    long count() override { return static_cast<long>(users.size()); }
-    Domain::User create(const Users::NewUser& n) override {
-        Domain::User u;
-        u.id = "new";
-        u.email = n.email;
-        u.role_id = n.role_id;
-        u.confirmed = n.confirmed;
-        users[u.id] = u;
-        return u;
-    }
-    void update(const std::string& id, const Users::UserPatch& p) override {
-        if (p.email)
-            users.at(id).email = *p.email;
-    }
-    void remove(const std::string& id) override { users.erase(id); }
-    void audit(const Users::AuditNote& note) override { notes.push_back(note); }
-};
+using FakeStore = TestFakes::FakeUserStore;
 
 template <typename Fn>
 std::string error_code(Fn&& fn) {
