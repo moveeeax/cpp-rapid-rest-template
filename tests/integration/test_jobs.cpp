@@ -17,7 +17,7 @@
 
 #include <nlohmann/json.hpp>
 
-#include "jobs/Jobs.hpp"
+#include "platform/jobs/Jobs.hpp"
 #include "test_helpers.hpp"
 
 using json = nlohmann::json;

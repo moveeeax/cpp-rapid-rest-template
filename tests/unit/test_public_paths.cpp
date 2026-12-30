@@ -16,10 +16,10 @@
 
 #include <gtest/gtest.h>
 
-#include "security/Auth.hpp"
+#include "platform/config/Config.hpp"
+#include "platform/security/Auth.hpp"
+#include "platform/utils/Strings.hpp"
 #include "test_helpers.hpp"
-#include "utils/Config.hpp"
-#include "utils/Strings.hpp"
 
 class PublicPathsTest : public ::testing::Test {
 protected:

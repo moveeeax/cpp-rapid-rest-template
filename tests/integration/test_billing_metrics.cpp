@@ -27,15 +27,15 @@
 
 #include <nlohmann/json.hpp>
 
-#include "api/AdminBillingController.hpp"
-#include "billing/PayPalClient.hpp"
-#include "billing/Wallet.hpp"
-#include "database/Database.hpp"
-#include "domain/Billing.hpp"
-#include "repositories/BillingRepository.hpp"
-#include "repositories/RoleRepository.hpp"
-#include "repositories/UserRepository.hpp"
-#include "security/Auth.hpp"
+#include "core/users/data/RoleRepository.hpp"
+#include "core/users/data/UserRepository.hpp"
+#include "modules/billing/api/AdminBillingController.hpp"
+#include "modules/billing/data/BillingRepository.hpp"
+#include "modules/billing/data/Wallet.hpp"
+#include "modules/billing/domain/Billing.hpp"
+#include "modules/billing/paypal/PayPalClient.hpp"
+#include "platform/db/Database.hpp"
+#include "platform/security/Auth.hpp"
 #include "test_helpers.hpp"
 
 using namespace drogon;

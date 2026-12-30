@@ -54,8 +54,8 @@ the duplicate exists only to give instant client-side feedback.
 
 ### 4. Flask-RQ → existing Jobs/Tasks subsystem
 flask-base sends emails through a Redis Queue. We already have
-`src/jobs/Jobs.hpp` + `src/tasks/Tasks.hpp`. Account email-send is a job
-(`type=account_email`, handled by `src/email/AccountEmailWorker.hpp`) so we
+`src/platform/jobs/Jobs.hpp` + `src/platform/tasks/Tasks.hpp`. Account email-send is a job
+(`type=account_email`, handled by `src/core/users/emails/AccountEmailWorker.hpp`) so we
 get DLQ, retries, and metrics for free. Routing through the queue is the
 default (`mail.via_jobs=true`); it falls back to an inline send when Jobs is
 off or the enqueue fails.
@@ -112,19 +112,19 @@ permission; feature bits are carved from the low range (`0x02` is already
 
 | flask-base | This repo |
 |---|---|
-| `app/__init__.py` (factory) | `src/core/Core.hpp` |
-| `app/account/views.py` | `src/api/AuthController.hpp` + `src/api/AccountController.hpp` |
-| `app/account/forms.py` | `src/api/Validation.hpp` (existing) + zod schemas in `frontend/src/lib/schemas/` |
-| `app/admin/views.py` | `src/api/AdminController.hpp` |
+| `app/__init__.py` (factory) | `src/app/Core.hpp` |
+| `app/account/views.py` | `src/core/auth/api/AuthController.hpp` + `src/core/account/api/AccountController.hpp` |
+| `app/account/forms.py` | `src/platform/http/Validation.hpp` (existing) + zod schemas in the `lib/schemas/` folders of `frontend/src/core/` |
+| `app/admin/views.py` | `src/core/admin/api/AdminController.hpp` |
 | `app/decorators.py` | `Security::Auth::require_role` / Guards macros (`API_REQUIRE_ADMIN`) + `<ProtectedRoute>` in frontend |
-| Flask-Login session | `src/security/Jwt.hpp` (access/refresh JWT) + `src/security/SessionCookies.hpp` (HttpOnly cookie sessions) |
-| `app/models/user.py` | `src/domain/User.hpp` + `src/domain/Role.hpp` + `src/repositories/{User,Role}Repository.hpp` |
-| `app/email.py` | `src/email/Mailer.hpp` + `src/email/Templates.hpp` + `src/email/AccountEmails.hpp` + `src/email/AccountEmailWorker.hpp` (queued send) |
+| Flask-Login session | `src/platform/security/Jwt.hpp` (access/refresh JWT) + `src/platform/security/SessionCookies.hpp` (HttpOnly cookie sessions) |
+| `app/models/user.py` | `src/core/users/domain/User.hpp` + `src/core/users/domain/Role.hpp` + `src/core/users/data/{User,Role}Repository.hpp` |
+| `app/email.py` | `src/platform/mail/Mailer.hpp` + `src/platform/mail/Templates.hpp` + `src/core/users/emails/AccountEmails.hpp` + `src/core/users/emails/AccountEmailWorker.hpp` (queued send) |
 | `app/templates/account/email/*` | `templates/email/*.{html,txt}` |
 | `app/templates/account/*.html` | `frontend/src/pages/{Login,Register,Manage,ResetPassword,...}.tsx` |
-| `app/templates/admin/*.html` | `frontend/src/pages/admin/*.tsx` |
-| `manage.py` `setup_general` | `--setup-dev` flag in `main.cpp` |
-| `manage.py` `add_fake_data` | `--seed-fake N` flag in `main.cpp` |
+| `app/templates/admin/*.html` | `frontend/src/core/admin/pages/*.tsx` |
+| `manage.py` `setup_general` | `--setup-dev` flag in `app/main.cpp` |
+| `manage.py` `add_fake_data` | `--seed-fake N` flag in `app/main.cpp` |
 | `manage.py` `run_worker` | `cpp_api_template_worker` binary (already exists) |
 
 ## How to keep this honest

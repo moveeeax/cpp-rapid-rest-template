@@ -23,7 +23,7 @@
 # the placeholder JWT key — tokens signed with a string published in this repo
 # verified against a live API (cyber-accountant e19985b). Empty defaults turn
 # that silent takeover into a visible fail-close: the API refuses to boot on an
-# empty/short JWT secret (src/security/Auth.hpp), and scripts/check-helm-render.sh
+# empty/short JWT secret (src/platform/security/Auth.hpp), and scripts/check-helm-render.sh
 # asserts no tracked overlay ever carries a non-empty credential again.
 #
 # Everything else (DB rw/ro URLs, Redis Sentinel, Kafka, OTLP, Mailpit,
@@ -105,7 +105,7 @@ cpp-api:
     tag: "1.7.0"
     pullPolicy: Always
   nodeSelector:
-    kubernetes.io/arch: amd64
+    kubernetes.io/arch: arm64
   ingress:
     enabled: false                       # umbrella owns ingress
   resources:
@@ -165,7 +165,7 @@ cpp-worker:
     tag: "1.7.0"       # unprefixed — see the cpp-api image note
     pullPolicy: Always
   nodeSelector:
-    kubernetes.io/arch: amd64
+    kubernetes.io/arch: arm64
   resources:
     requests: { cpu: 100m, memory: 128Mi }
     limits: { cpu: "1", memory: 384Mi }
@@ -220,7 +220,7 @@ cpp-frontend:
     tag: "1.7.0"       # unprefixed — see the cpp-api image note
     pullPolicy: Always
   nodeSelector:
-    kubernetes.io/arch: amd64
+    kubernetes.io/arch: arm64
   backend:
     service: api          # cpp-api fullnameOverride
     port: 8080

@@ -25,12 +25,12 @@
 
 #include <nlohmann/json.hpp>
 
-#include "api/PostsController.hpp"
-#include "domain/Role.hpp"
-#include "repositories/RoleRepository.hpp"
-#include "repositories/UserRepository.hpp"
-#include "security/Auth.hpp"
-#include "security/Tokens.hpp"
+#include "core/users/data/RoleRepository.hpp"
+#include "core/users/data/UserRepository.hpp"
+#include "core/users/domain/Role.hpp"
+#include "modules/content/api/PostsController.hpp"
+#include "platform/security/Auth.hpp"
+#include "platform/security/Tokens.hpp"
 #include "test_helpers.hpp"
 
 using json = nlohmann::json;

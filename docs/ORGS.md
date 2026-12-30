@@ -11,9 +11,9 @@ of bootstrap: `./scripts/init-project.sh --with-orgs …` runs `add-orgs.sh`
 right after the rename (the patch anchors are name-independent, so before /
 after the rename makes no difference; it composes with `--minimal` too).
 
-What lands: `src/tenancy/*` (domain, repositories, `OrgContext`,
-`OrgCrudBase`, permission matrix), `src/api/OrganizationsController.hpp`
-(org CRUD, member management, `/switch`), org guards in `src/api/Guards.hpp`,
+What lands: `src/core/users/tenancy/*` (domain, repositories, `OrgContext`,
+`OrgCrudBase`, permission matrix), `src/core/admin/api/OrganizationsController.hpp`
+(org CRUD, member management, `/switch`), org guards in `src/platform/http/Guards.hpp`,
 the `organizations`/`org_members` migration, org-claim minting in
 `AuthController`, routes in `Endpoints.hpp` + `openapi.yaml`, and four test
 suites. Then scaffold tenant resources with
@@ -31,7 +31,7 @@ the admin path on member-management routes, and they become `owner` of orgs
 they create). A tenant `owner` is not a platform admin.
 
 Tenant grants live in one place: the matrix in
-`src/tenancy/OrgPermissions.hpp`, positional over the role list,
+`src/core/users/tenancy/OrgPermissions.hpp`, positional over the role list,
 **deny-by-default in all three dimensions** — unknown role, unknown resource
 and unknown action are all 403. A resource you forget to add a row for is
 closed, not open. Empty grant `""` means invisible (gate reads too), and the

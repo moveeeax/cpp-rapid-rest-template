@@ -52,7 +52,7 @@ import sys
 repo = pathlib.Path(sys.argv[1])
 
 # --- 1. what the code reads --------------------------------------------------
-# The one blessed read pattern (utils/Config.hpp):
+# The one blessed read pattern (platform/config/Config.hpp):
 #   cfg.get<T>("dot.path", "ENV_NAME", default)   [default optional]
 #   cfg.require<T>("dot.path", "ENV_NAME")
 # re.S because several call sites wrap the argument list across lines

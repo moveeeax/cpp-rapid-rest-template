@@ -22,3 +22,4 @@ record that supersedes the old one (and link both ways).
 - [0005 — Frontend lives in a separate React SPA](0005-spa-split.md)
 - [0006 — API versioning: URL-path `/api/v1`, additive-only](0006-api-versioning.md)
 - [0007 — Rejected modularity alternatives: plugins, API DSL, DI container](0007-rejected-modularity-alternatives.md)
+- [0008 — Lay the code out by feature, in four roots](0008-feature-layout.md)

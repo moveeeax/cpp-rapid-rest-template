@@ -77,7 +77,7 @@ failed gate, not a skipped one.** Zero fixtures found is likewise a failure
 
 ```yaml
   rendered-artifacts:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v4
       # Pin the engine (see above) and install poppler-utils/etc. here.

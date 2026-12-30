@@ -20,13 +20,13 @@
 
 #include <nlohmann/json.hpp>
 
-#include "api/AccountController.hpp"
-#include "api/AuthController.hpp"
-#include "repositories/RoleRepository.hpp"
-#include "repositories/UserRepository.hpp"
-#include "security/Auth.hpp"
-#include "security/Password.hpp"
-#include "security/Tokens.hpp"
+#include "core/account/api/AccountController.hpp"
+#include "core/auth/api/AuthController.hpp"
+#include "core/users/data/RoleRepository.hpp"
+#include "core/users/data/UserRepository.hpp"
+#include "platform/security/Auth.hpp"
+#include "platform/security/Password.hpp"
+#include "platform/security/Tokens.hpp"
 #include "test_helpers.hpp"
 
 using json = nlohmann::json;

@@ -26,9 +26,9 @@ FUNCTION touch_updated_at()` — don't duplicate the function per table; see
 `006_add_posts.sql`). Applied at boot in numeric order by
 `MigrationRunner` under an advisory lock (safe with multiple replicas).
 
-## 2. Domain DTO — `src/domain/<Entity>.hpp`
+## 2. Domain DTO — `src/modules/<entities>/domain/<Entity>.hpp`
 
-Model after `src/domain/User.hpp` / `Role.hpp`. Three things, and **every
+Model after `src/core/users/domain/User.hpp` / `Role.hpp`. Three things, and **every
 field appears in all three** — keep them in sync:
 
 - the `struct` fields (use `std::optional<T>` for nullable columns);
@@ -41,7 +41,7 @@ field appears in all three** — keep them in sync:
 invariant is enforced by `tests/unit/test_domain_serialization.cpp` — add a
 case there if your entity has a sensitive field.
 
-## 3. Repository — `src/repositories/<Entity>Repository.hpp`
+## 3. Repository — `src/modules/<entities>/data/<Entity>Repository.hpp`
 
 Extend `CrudBase` (model after `RoleRepository`; `UserRepository` is the
 hand-written variant because it joins roles):
@@ -51,7 +51,7 @@ hand-written variant because it joins roles):
   `kOrderBy`). CrudBase then supplies `find(id)` / `list(limit, offset)` /
   `count()` — don't re-hand-roll them. Hand-write only the bespoke writes.
 - Typed exceptions deriving from the generic bases in
-  `repositories/RepoErrors.hpp` — `struct FooNotFound : NotFoundError` (→404),
+  `platform/db/RepoErrors.hpp` — `struct FooNotFound : NotFoundError` (→404),
   `struct DuplicateFoo : ConflictError` (→409). They carry their own code, so
   `with_repo_errors` maps them without knowing the concrete type.
 - Every write wraps `Database::get().execute_write([&](auto& txn){…})`. The
@@ -74,7 +74,7 @@ hand-written variant because it joins roles):
   `tests/integration/test_database.cpp` and compile-checked against the DI
   seam in `tests/unit/test_database_seam.cpp`.
 - Wrap UNIQUE/FK-tripping writes in `detail::translate_sql(...)`
-  (`repositories/SqlErrors.hpp`) to turn a SQLSTATE into your typed exception —
+  (`platform/db/SqlErrors.hpp`) to turn a SQLSTATE into your typed exception —
   otherwise a constraint violation surfaces as a raw 500. For the ubiquitous
   single-SQLSTATE case use the `detail::throw_on` factory as the translator:
   `detail::throw_on<DuplicateFoo>("23505")` (see `UserRepository::create`).
@@ -85,11 +85,11 @@ hand-written variant because it joins roles):
   an IDOR.
 - The repository must NOT know about HTTP. It throws; the controller maps.
 
-## 4. Controller — `src/api/<Entity>Controller.hpp`
+## 4. Controller — `src/modules/<entities>/api/<Entity>Controller.hpp`
 
-Model after `AdminController`. Includes: `api/Guards.hpp`,
-`api/HandlerSupport.hpp`, `api/RequestUtils.hpp`, `api/Validation.hpp`,
-`utils/ErrorResponse.hpp` — **never** `api/Api.hpp` (include cycle).
+Model after `AdminController`. Includes: `platform/http/Guards.hpp`,
+`platform/http/HandlerSupport.hpp`, `platform/http/RequestUtils.hpp`, `platform/http/Validation.hpp`,
+`platform/utils/ErrorResponse.hpp` — **never** `app/Api.hpp` (include cycle).
 
 Per handler:
 1. First line: a guard from `Guards.hpp` —
@@ -117,9 +117,9 @@ Per handler:
 
 ## 5. Route registry + OpenAPI
 
-- Add the route to `Api::get_endpoints()` in **`src/api/Endpoints.hpp`** (NOT
+- Add the route to `Api::get_endpoints()` in **`src/app/Endpoints.hpp`** (NOT
   `Api.hpp`) for every `ADD_METHOD_TO`.
-- Add the `#include "api/<Entity>Controller.hpp"` to `src/api/Api.hpp`.
+- Add the `#include "modules/<entities>/api/<Entity>Controller.hpp"` to `src/app/Api.hpp`.
 - Add the path block + `components/schemas/<Entity>` to `docs/openapi.yaml`
   (hand-edited). Run `./scripts/check-openapi-drift.sh` — it verifies
   `(method, path)` parity (it does **not** check schema bodies, so review
@@ -128,13 +128,13 @@ Per handler:
 ## 6. Frontend — `frontend/`
 
 - Types come from `docs/openapi.yaml` via `npm run gen:api`
-  (openapi-typescript → `src/lib/api/schema.gen.ts`); import the flat aliases
+  (openapi-typescript → `src/platform/lib/api/schema.gen.ts`); import the flat aliases
   from `@/lib/api/types`.
 - Hook: `src/hooks/useAdmin<Entity>.ts` (model `useAdminRoles`); query keys
-  from `src/lib/api/queryKeys.ts` (never inline string tuples).
-- Page: `src/pages/admin/<Entity>.tsx` — `usePagedQuery` + `PaginationFooter`
+  from `src/platform/lib/api/queryKeys.ts` (never inline string tuples).
+- Page: `frontend/src/modules/<entities>/pages/<Entity>.tsx` — `usePagedQuery` + `PaginationFooter`
   + `<DataTable>` for the list, `useApiMutation` for create/update/delete.
-- Route: add under `<RequireAdmin>` in `src/App.tsx`.
+- Route: add under `<RequireAdmin>` in `src/app/App.tsx`.
 
 ## 7. Tests
 
@@ -161,14 +161,14 @@ Keep handlers readable and the flow visible in one file.
 
 These don't fall out of reading the code; they were learned the hard way.
 
-1. **Header-only for leaves/templates; heavy module bodies in `app_core` `.cpp` (ADR 0003, amended 2026-08-22).** Leaf utilities, domain structs and ALL template code stay in `.hpp`. Modules past the `scripts/bench-incremental.sh` threshold get their non-template bodies de-inlined into a paired `src/<dir>/Foo.cpp` compiled ONCE into the `app_core` STATIC library — CMake GLOBs `src/**/*.cpp` (everything except `main.cpp` / `worker_main.cpp`, which stay per-binary), so a new module `.cpp` links with no CMake edit. De-inlined so far: billing (`Wallet`, `PayPalClient`, `BillingController`, `AdminBillingController`, `BillingEmails`), `core/Core`, `api/Middleware`, `api/Api`, and the utils hubs (`Config`, `Strings`, `ErrorResponse`, `Crypto` — template accessors like `Config::get<T>` stay in the header); Drogon route macros (`ADD_METHOD_TO` / `METHOD_LIST_*`) always stay in the controller `.hpp` — the route gates grep only headers.
-2. **`Api::get_endpoints()` (`src/api/Endpoints.hpp`) is the single source of truth for routes.** After an `ADD_METHOD_TO(...)`, add the matching line there, or `scripts/check-openapi-drift.sh` fails CI and `--print-routes` won't show it. Controllers include `api/Guards.hpp` + `api/RequestUtils.hpp` but NOT `api/Api.hpp` (cycle).
+1. **Header-only for leaves/templates; heavy module bodies in `app_core` `.cpp` (ADR 0003, amended 2026-08-22).** Leaf utilities, domain structs and ALL template code stay in `.hpp`. Modules past the `scripts/bench-incremental.sh` threshold get their non-template bodies de-inlined into a paired `src/<dir>/Foo.cpp` compiled ONCE into the `app_core` STATIC library — CMake GLOBs `src/**/*.cpp` (everything except `app/main.cpp` / `app/worker_main.cpp`, which stay per-binary), so a new module `.cpp` links with no CMake edit. De-inlined so far: billing (`Wallet`, `PayPalClient`, `BillingController`, `AdminBillingController`, `BillingEmails`), `core/Core`, `api/Middleware`, `api/Api`, and the utils hubs (`Config`, `Strings`, `ErrorResponse`, `Crypto` — template accessors like `Config::get<T>` stay in the header); Drogon route macros (`ADD_METHOD_TO` / `METHOD_LIST_*`) always stay in the controller `.hpp` — the route gates grep only headers.
+2. **`Api::get_endpoints()` (`src/app/Endpoints.hpp`) is the single source of truth for routes.** After an `ADD_METHOD_TO(...)`, add the matching line there, or `scripts/check-openapi-drift.sh` fails CI and `--print-routes` won't show it. Controllers include `platform/http/Guards.hpp` + `platform/http/RequestUtils.hpp` but NOT `app/Api.hpp` (cycle).
 3. **JSON: nlohmann::json only, never jsoncpp.** Drogon uses jsoncpp internally, but project code is all nlohmann. Parse with `json::parse(req->body())`, respond with `data.dump()` + `CT_APPLICATION_JSON`. **Never call `req->getJsonObject()`.**
-4. **`AUTH_MODE=none` by default** — every endpoint public. On any mutating endpoint add a guard from `api/Guards.hpp` (`API_REQUIRE_ADMIN` / `API_REQUIRE_PRINCIPAL`) or `Security::Auth::require_role(...)`, or document why it's public.
+4. **`AUTH_MODE=none` by default** — every endpoint public. On any mutating endpoint add a guard from `platform/http/Guards.hpp` (`API_REQUIRE_ADMIN` / `API_REQUIRE_PRINCIPAL`) or `Security::Auth::require_role(...)`, or document why it's public.
 5. **`Core::initialize()` has a strict init order:** Config → Observability → Database → Migrations → Cache → Storage → Messaging → Tasks → Security → Jobs → Mailer; shutdown is the reverse. Don't reorder (Cache uses Observability metrics; Database depends on Config).
 6. **`req->attributes()->get<T>(key)` on a miss returns a default-constructed `T`** (older Drogon threw `std::out_of_range` — both exist). Never rely on the throw: `find(key)` first, then `get<T>` — see `Security::Auth::principal_of`. An empty principal reaching SQL as a uuid has crashed a handler before.
 7. **Every Redis call is fail-open** — except counters. `CacheManager` methods swallow `sw::redis::Error` (via the private `guarded_` wrapper) and log a warn; but `incr`/`decr` log and RETHROW (a counter silently stuck at a default would corrupt rate accounting). Wrap direct `get_client()` calls in try/catch. See `docs/adr/`.
-8. **Drogon's log level is hardcoded in `main.cpp` (`Logger::kInfo`).** `LOG_LEVEL` only affects spdlog. For Drogon debug, edit `setLogLevel` in `main.cpp`.
+8. **Drogon's log level is hardcoded in `app/main.cpp` (`Logger::kInfo`).** `LOG_LEVEL` only affects spdlog. For Drogon debug, edit `setLogLevel` in `app/main.cpp`.
 9. **`callback(...)` exactly once on every path** — including exceptions and early returns — or the client hangs until timeout.
 10. **Tests don't call controller methods directly with a fake `req`** — use `tests/test_helpers.hpp` (`make_request(...)`).
 11. **`docs/openapi.yaml` is edited by hand.** The drift checker compares `(method, path)`; update the spec on any route change.
@@ -180,7 +180,7 @@ These don't fall out of reading the code; they were learned the hard way.
 17. **Multi-table test cleanup goes through `TestHelpers::wipe_app_data()`.** It is the one place that knows the FK order (users CASCADE before extra roles; posts/audit_log/used_tokens ride one TRUNCATE) and re-seeds migration 001's two roles. Don't hand-roll TRUNCATE/DELETE sequences in fixtures.
 18. **Never accumulate with a self-referencing upsert** (`INSERT ... ON CONFLICT (k) DO UPDATE SET x = t.x + EXCLUDED.x`) through `Database::execute_write`. In a downstream fork every second-or-later write computed as though the existing row's value were 0 — invisible for positive deltas, fatal for negative ones (`CHECK` violations on refunds). CI evidence proved the conflicting row WAS detected and visible earlier in the same transaction, yet the self-referencing SET still read it as absent; the root cause was never found (forensics: site fork, commit b676430). Safe idiom: `INSERT ... ON CONFLICT DO NOTHING` (materialize the row so it can be locked) → `SELECT ... FOR UPDATE` → compute the new total in C++ → plain `UPDATE`.
 19. **After-response side effects go through the 4-arg `with_repo_errors` overload** (email dispatch, enqueue, webhook fire): `after_fn` runs once the guarded block completed, OUTSIDE the catch ladder, so a throwing side effect can never fire `callback` a second time. Stash results into a `std::optional` captured by reference if `after_fn` needs them (learned downstream: a receipt-email dispatch inside the guarded lambda double-fired the callback).
-20. **Events that must not be lost go through the transactional outbox** (`src/jobs/Outbox.hpp`, migration 010, opt-in via `OUTBOX_DRAIN_INTERVAL_SEC`). The after-response hook above is best-effort BY DESIGN: a process dying between the DB commit and `Jobs::submit` loses the event, and a failed submit is only logged. Fine for a re-requestable confirm-email; not fine for money paths, where "wallet debited but the receipt/webhook never fired" is a truth defect someone repairs by hand. There, write the event in the SAME transaction as the ledger write — commit makes both durable, rollback erases both — and the periodic drain relays it to the job queue (at-least-once; handlers must tolerate a duplicate, which Jobs' retry/lease paths already require). A billing-fork receipt dispatch is three lines inside the existing wallet transaction:
+20. **Events that must not be lost go through the transactional outbox** (`src/platform/jobs/Outbox.hpp`, migration 010, opt-in via `OUTBOX_DRAIN_INTERVAL_SEC`). The after-response hook above is best-effort BY DESIGN: a process dying between the DB commit and `Jobs::submit` loses the event, and a failed submit is only logged. Fine for a re-requestable confirm-email; not fine for money paths, where "wallet debited but the receipt/webhook never fired" is a truth defect someone repairs by hand. There, write the event in the SAME transaction as the ledger write — commit makes both durable, rollback erases both — and the periodic drain relays it to the job queue (at-least-once; handlers must tolerate a duplicate, which Jobs' retry/lease paths already require). A billing-fork receipt dispatch is three lines inside the existing wallet transaction:
     ```cpp
     // inside Database::execute_transaction([&](auto& txn) { ... ledger write ... 
     if (result.credited)  // same dedupe gate BillingEmails::receipt documents
@@ -194,7 +194,7 @@ These don't fall out of reading the code; they were learned the hard way.
 - **`schema.gen.ts`** is a committed stub so `git clone` builds; `npm run gen:api` (or `make frontend-gen-api`) regenerates it from `docs/openapi.yaml`. CI always regenerates before `tsc`.
 - **HttpOnly cookies — not readable from JS.** Sessions live in `__Host-access` + `__Host-refresh`; the SPA relies on `useMe()` (TanStack Query) to check auth.
 - **Same-origin only.** Dev: Vite proxy `/api → :8080`. Prod: nginx `proxy_pass /api → app:8080`. No CORS config needed.
-- **Permission bitmask mirror.** `frontend/src/lib/auth/permissions.ts` duplicates `Domain::Permission::k*` — change both together (a drift test enforces it).
+- **Permission bitmask mirror.** `frontend/src/core/users/lib/permissions.ts` duplicates `Domain::Permission::k*` — change both together (a drift test enforces it).
 - **No auto-login after register** — the flow goes to `/account/check-email`; the user clicks the email link, then logs in.
 - **Self-protection in the admin UI.** The backend returns 400 on self-delete / self-role-change; the UI disables those controls when `me.id === target.id`.
 
@@ -217,6 +217,6 @@ The scaffolding scripts are the entry points:
 | Check spec ↔ code drift | `./scripts/check-openapi-drift.sh` |
 | Validate Helm render | `make helm-validate` |
 | Worked CRUD example | `docs/EXAMPLES.md` |
-| Must-not-lose event dispatch (outbox vs after-response) | `src/jobs/Outbox.hpp` (doc comment is the decision guide; gotcha 20 above has the worked example) |
-| Money / ledger / payment-provider reference | `src/billing/Wallet.hpp` (billing module: append-only ledger, idempotent capture/refund/spend — spend is reference-keyed via migration 009's partial unique index, no HTTP endpoint (charging is fork domain), integer-only money; best-effort emails in `src/email/BillingEmails.hpp`) |
+| Must-not-lose event dispatch (outbox vs after-response) | `src/platform/jobs/Outbox.hpp` (doc comment is the decision guide; gotcha 20 above has the worked example) |
+| Money / ledger / payment-provider reference | `src/modules/billing/data/Wallet.hpp` (billing module: append-only ledger, idempotent capture/refund/spend — spend is reference-keyed via migration 009's partial unique index, no HTTP endpoint (charging is fork domain), integer-only money; best-effort emails in `src/modules/billing/emails/BillingEmails.hpp`) |
 | ADRs / architecture decisions | `docs/adr/` |

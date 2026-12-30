@@ -19,7 +19,7 @@ permissions:
 
 jobs:
   build-and-test:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     # End-to-end: builds the Docker builder stage (which compiles everything
     # with sanitizers and links the test binary), then runs the full gtest
     # suite against ephemeral Postgres + Redis containers via the `test`
@@ -124,7 +124,7 @@ jobs:
             --profile test logs test-runner || true
 
   lint-format:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     # Pure text lint — doesn't need Docker, runs fast, gates style issues
     # before the heavier build job finishes.
     steps:
@@ -161,7 +161,7 @@ jobs:
           severity: warning
 
   secret-scan:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     # Catch credentials before they land. We learned the hard way that a
     # local helm/values.yaml with stage passwords can slip into git.
     steps:
@@ -181,7 +181,7 @@ jobs:
               --redact --verbose --exit-code 1
 
   openapi-drift:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     # Pure-shell check — verifies (method, path) tuples in
     # Api::get_endpoints() match docs/openapi.yaml. Runs in seconds, gates
     # the heavier build job from going green if the spec is stale.
@@ -205,7 +205,7 @@ jobs:
         run: ./scripts/assemble-changelog.sh --check
 
   gate-selftest:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     # Proves the nine gate scripts BITE: per gate, copy the subtree it reads,
     # plant a known breakage (counted mutators; a no-op mutation is itself a
     # failure), and require the gate to fail AND name what it found — after
@@ -260,14 +260,14 @@ jobs:
         if: steps.scope.outputs.relevant == 'true'
         run: |
           curl -fsSL https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash
-          sudo curl -fsSL -o /usr/local/bin/yq https://github.com/mikefarah/yq/releases/download/v4.44.6/yq_linux_amd64
+          sudo curl -fsSL -o /usr/local/bin/yq https://github.com/mikefarah/yq/releases/download/v4.44.6/yq_linux_arm64
           sudo chmod +x /usr/local/bin/yq
       - name: Gate selftest (20 planted breakages must be caught)
         if: steps.scope.outputs.relevant == 'true'
         run: ./scripts/check-selftest.sh
 
   runtime-smoke:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     # The release images (runtime / worker-runtime) were never built — let
     # alone started — anywhere in CI: only test-runner and builder are. That is
     # how an image without ca-certificates shipped and every SMTP STARTTLS
@@ -407,7 +407,7 @@ jobs:
           printf '%s\n' "$out" | grep -q 'C++ API Worker Starting'
 
   helm-charts:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     # Render the cpp-env umbrella with CI values and assert deploy-path
     # invariants (ingress<->service port match, MAIL_VIA_JOBS injected,
     # baseDomain expanded, no null ports). No cluster — pure template smoke
@@ -417,13 +417,13 @@ jobs:
       - name: Install helm + yq
         run: |
           curl -fsSL https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash
-          sudo curl -fsSL -o /usr/local/bin/yq https://github.com/mikefarah/yq/releases/download/v4.44.6/yq_linux_amd64
+          sudo curl -fsSL -o /usr/local/bin/yq https://github.com/mikefarah/yq/releases/download/v4.44.6/yq_linux_arm64
           sudo chmod +x /usr/local/bin/yq
       - name: Validate helm render
         run: ./scripts/check-helm-render.sh
 
   frontend:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     # Frontend gate — typecheck + lint + production build. Regenerates
     # schema.gen.ts from docs/openapi.yaml and fails if the committed copy
     # is stale (see the "schema.gen.ts up to date" step).
@@ -487,7 +487,7 @@ jobs:
         # copy differs, someone changed docs/openapi.yaml without running
         # `make frontend-gen-api` — fail so the stale file can't ride green.
         if: steps.scope.outputs.relevant == 'true'
-        run: git diff --exit-code -- src/lib/api/schema.gen.ts
+        run: git diff --exit-code -- src/platform/lib/api/schema.gen.ts
       - name: Typecheck
         if: steps.scope.outputs.relevant == 'true'
         run: npm run typecheck
@@ -502,7 +502,7 @@ jobs:
         run: npm run build
 
   clang-tidy:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     # Structural and API-usage lint. Uses the builder image for
     # compile_commands.json so the analysis sees the real include paths
     # vcpkg resolved. Best-effort: warnings don't gate yet, the .clang-tidy
@@ -609,7 +609,7 @@ jobs:
           if-no-files-found: ignore
 
   sanitizers:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     # AddressSanitizer + UndefinedBehaviorSanitizer over the unit AND
     # integration/api buckets. Unit builds and runs first — the fast
     # memory/UB signal survives even if the heavier integration leg dies.
@@ -762,7 +762,7 @@ jobs:
             --profile test logs test-postgres test-redis || true
 
   tsan:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     # ThreadSanitizer over the unit AND integration/api buckets. The codebase
     # leans on inline singletons + atomics (ADR 0004) — exactly where races
     # hide, and the integration bucket is where the connection pools, the job

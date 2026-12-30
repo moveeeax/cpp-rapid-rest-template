@@ -1,0 +1,1 @@
+**Breaking layout change (ADR 0008).** `src/` is now `platform/`, `core/{users,auth,account,admin}/`, `modules/{content,billing}/` and `app/`; the frontend mirrors it. Behaviour, API and database are unchanged. `docs/module-deps.txt` is replaced by layer rules in `scripts/check-module-deps.sh`. `sync-upstream.sh` cannot carry this to a fork: move its files the same way.

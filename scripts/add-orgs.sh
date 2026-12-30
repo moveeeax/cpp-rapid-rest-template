@@ -9,22 +9,22 @@
 # toggle. Ported from the cyber-accountant fork (issue #25), generalized.
 #
 # Installs:
-#   src/tenancy/Organization.hpp             tenant row (id/name/status)
-#   src/tenancy/OrgMember.hpp                membership row (org, user, role)
-#   src/tenancy/OrganizationRepository.hpp   SQL for `organizations`
-#   src/tenancy/OrgMemberRepository.hpp      SQL for `org_members`
-#   src/tenancy/OrgContext.hpp               fail-closed org resolver (claim + live membership)
-#   src/tenancy/OrgScoped.hpp                OrgCrudBase — org-scoped repo base, NO global reads
-#   src/tenancy/OrgPermissions.hpp           tenant-role permission matrix (deny-by-default)
-#   src/api/OrganizationsController.hpp      org CRUD + member management + /switch
+#   src/core/users/tenancy/Organization.hpp             tenant row (id/name/status)
+#   src/core/users/tenancy/OrgMember.hpp                membership row (org, user, role)
+#   src/core/users/tenancy/OrganizationRepository.hpp   SQL for `organizations`
+#   src/core/users/tenancy/OrgMemberRepository.hpp      SQL for `org_members`
+#   src/core/users/tenancy/OrgContext.hpp               fail-closed org resolver (claim + live membership)
+#   src/core/users/tenancy/OrgScoped.hpp                OrgCrudBase — org-scoped repo base, NO global reads
+#   src/core/users/tenancy/OrgPermissions.hpp           tenant-role permission matrix (deny-by-default)
+#   src/core/admin/api/OrganizationsController.hpp      org CRUD + member management + /switch
 #   migrations/NNN_organizations.sql         organizations + org_members (next free NNN)
 #   tests: unit/test_org_permissions, integration/test_org_context,
 #          integration/test_org_scoped_crud, api/test_organizations_api
 # Patches (anchor-checked, verified after insertion):
-#   src/api/Guards.hpp          API_REQUIRE_ORG / API_REQUIRE_ORG_PERM macros
-#   src/api/Api.hpp             #include of the controller
-#   src/api/AuthController.cpp  org claim mint (login/refresh) + org_role in /auth/me
-#   src/api/Endpoints.hpp       the 8 org routes (triple-sync)
+#   src/core/users/tenancy/OrgGuards.hpp  API_REQUIRE_ORG / API_REQUIRE_ORG_PERM macros
+#   src/app/Api.hpp             #include of the controller
+#   src/core/auth/api/AuthController.cpp  org claim mint (login/refresh) + org_role in /auth/me
+#   src/app/Endpoints.hpp       the 8 org routes (triple-sync)
 #   docs/openapi.yaml           the 8 org routes (triple-sync)
 #
 # After this script the tree passes check-openapi-drift / check-routes-registered
@@ -49,35 +49,34 @@ if [[ $# -gt 0 ]]; then
 fi
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-TENANCY="$ROOT/src/tenancy"
-GUARDS="$ROOT/src/api/Guards.hpp"
-API_HPP="$ROOT/src/api/Api.hpp"
+TENANCY="$ROOT/src/core/users/tenancy"
+API_HPP="$ROOT/src/app/Api.hpp"
 # The de-inlining pass (ADR 0003 as amended; PR #46) moved AuthController's
 # bodies into the .cpp — the org-claim mint and /auth/me patch sites live
 # there now, at method-body (4-space) indentation.
-AUTH_CTRL="$ROOT/src/api/AuthController.cpp"
-AUTH_HPP="$ROOT/src/security/Auth.hpp"
-ENDPOINTS_HPP="$ROOT/src/api/Endpoints.hpp"
+AUTH_CTRL="$ROOT/src/core/auth/api/AuthController.cpp"
+AUTH_HPP="$ROOT/src/platform/security/Auth.hpp"
+ENDPOINTS_HPP="$ROOT/src/app/Endpoints.hpp"
 OPENAPI="$ROOT/docs/openapi.yaml"
-ORGS_CTRL="$ROOT/src/api/OrganizationsController.hpp"
+ORGS_CTRL="$ROOT/src/core/admin/api/OrganizationsController.hpp"
+ORG_GUARDS="$TENANCY/OrgGuards.hpp"
 
 # ── Preconditions ────────────────────────────────────────────────────────
 # Refuse to run twice: a re-run would clobber files the fork has since made
 # domain-specific (the whole point of installing them as source, not a lib).
 if [[ -e "$TENANCY/OrgScoped.hpp" || -e "$ORGS_CTRL" ]]; then
-    die "the orgs starter kit is already installed (src/tenancy/ and/or \
-src/api/OrganizationsController.hpp exist). add-orgs.sh is one-shot — to \
+    die "the orgs starter kit is already installed (src/core/users/tenancy/ and/or \
+src/core/admin/api/OrganizationsController.hpp exist). add-orgs.sh is one-shot — to \
 re-install, remove the generated files first (git can tell you which: they \
 all arrived in the commit that ran this script)."
 fi
-grep -q "API_REQUIRE_ORG" "$GUARDS" && die "src/api/Guards.hpp already has org guards — partial install? Clean up first."
 # The passive half this kit builds on: AuthPrincipal::org + the "org" claim
 # parse ship in the template's Auth.hpp. An old fork that predates them must
 # pull template master first (docs/UPSTREAM.md).
 grep -q "std::string org;" "$AUTH_HPP" ||
-    die "src/security/Auth.hpp has no AuthPrincipal::org field — your fork predates the orgs starter; sync with template master first (docs/UPSTREAM.md)"
+    die "src/platform/security/Auth.hpp has no AuthPrincipal::org field — your fork predates the orgs starter; sync with template master first (docs/UPSTREAM.md)"
 
-for f in "$GUARDS" "$API_HPP" "$AUTH_CTRL" "$ENDPOINTS_HPP" "$OPENAPI"; do
+for f in "$API_HPP" "$AUTH_CTRL" "$ENDPOINTS_HPP" "$OPENAPI"; do
     [[ -f "$f" ]] || die "$f not found — run from a template checkout"
 done
 
@@ -115,7 +114,7 @@ insert_after() {
 
 mkdir -p "$TENANCY"
 
-# ── 1. src/tenancy/Organization.hpp ──────────────────────────────────────
+# ── 1. src/core/users/tenancy/Organization.hpp ──────────────────────────────────────
 cat >"$TENANCY/Organization.hpp" <<'EOF'
 /**
  * @file Organization.hpp
@@ -123,8 +122,8 @@ cat >"$TENANCY/Organization.hpp" <<'EOF'
  *        Installed by scripts/add-orgs.sh.
  *
  * Domain-only — no SQL here; persistence lives in
- * src/tenancy/OrganizationRepository.hpp. Follows the same from_row/to_json
- * idioms as src/domain/User.hpp: from_row is a templated static factory
+ * src/core/users/tenancy/OrganizationRepository.hpp. Follows the same from_row/to_json
+ * idioms as src/core/users/domain/User.hpp: from_row is a templated static factory
  * (works with any pqxx row-like type), and to_json is a free function found
  * via ADL so `nlohmann::json j = org;` "just works".
  *
@@ -175,7 +174,7 @@ inline void to_json(nlohmann::json& j, const Organization& o) {
 /// The tenancy roles org_members.role is CHECK-constrained to (see the
 /// migration this script generated). Kept here so callers can validate a
 /// role value before it ever reaches the database. What each role may
-/// actually DO is Tenancy::OrgPerm::allows (src/tenancy/OrgPermissions.hpp),
+/// actually DO is Tenancy::OrgPerm::allows (src/core/users/tenancy/OrgPermissions.hpp),
 /// not this function. Adding a role = migration (CHECK) + here + a column in
 /// the OrgPermissions matrix (its static_asserts walk you through it).
 inline bool is_valid_role(const std::string& role) {
@@ -186,7 +185,7 @@ inline bool is_valid_role(const std::string& role) {
 EOF
 echo "==> Created $TENANCY/Organization.hpp"
 
-# ── 2. src/tenancy/OrgMember.hpp ─────────────────────────────────────────
+# ── 2. src/core/users/tenancy/OrgMember.hpp ─────────────────────────────────────────
 cat >"$TENANCY/OrgMember.hpp" <<'EOF'
 /**
  * @file OrgMember.hpp
@@ -240,7 +239,7 @@ inline void to_json(nlohmann::json& j, const OrgMember& m) {
 EOF
 echo "==> Created $TENANCY/OrgMember.hpp"
 
-# ── 3. src/tenancy/OrgScoped.hpp ─────────────────────────────────────────
+# ── 3. src/core/users/tenancy/OrgScoped.hpp ─────────────────────────────────────────
 cat >"$TENANCY/OrgScoped.hpp" <<'EOF'
 /**
  * @file OrgScoped.hpp
@@ -278,7 +277,7 @@ cat >"$TENANCY/OrgScoped.hpp" <<'EOF'
 #include <string>
 #include <vector>
 
-#include "database/Database.hpp"
+#include "platform/db/Database.hpp"
 
 namespace Tenancy {
 
@@ -336,7 +335,7 @@ private:
 EOF
 echo "==> Created $TENANCY/OrgScoped.hpp"
 
-# ── 4. src/tenancy/OrganizationRepository.hpp ────────────────────────────
+# ── 4. src/core/users/tenancy/OrganizationRepository.hpp ────────────────────────────
 cat >"$TENANCY/OrganizationRepository.hpp" <<'EOF'
 /**
  * @file OrganizationRepository.hpp
@@ -356,10 +355,10 @@ cat >"$TENANCY/OrganizationRepository.hpp" <<'EOF'
 
 #include <pqxx/pqxx>
 
-#include "database/Database.hpp"
-#include "repositories/CrudBase.hpp"
-#include "repositories/RepoErrors.hpp"
-#include "tenancy/Organization.hpp"
+#include "platform/db/Database.hpp"
+#include "platform/db/CrudBase.hpp"
+#include "platform/db/RepoErrors.hpp"
+#include "core/users/tenancy/Organization.hpp"
 
 namespace Tenancy {
 
@@ -406,7 +405,7 @@ public:
 EOF
 echo "==> Created $TENANCY/OrganizationRepository.hpp"
 
-# ── 5. src/tenancy/OrgMemberRepository.hpp ───────────────────────────────
+# ── 5. src/core/users/tenancy/OrgMemberRepository.hpp ───────────────────────────────
 cat >"$TENANCY/OrgMemberRepository.hpp" <<'EOF'
 /**
  * @file OrgMemberRepository.hpp
@@ -431,10 +430,10 @@ cat >"$TENANCY/OrgMemberRepository.hpp" <<'EOF'
 
 #include <nlohmann/json.hpp>
 
-#include "database/Database.hpp"
-#include "repositories/RepoErrors.hpp"
-#include "repositories/SqlErrors.hpp"
-#include "tenancy/OrgMember.hpp"
+#include "platform/db/Database.hpp"
+#include "platform/db/RepoErrors.hpp"
+#include "platform/db/SqlErrors.hpp"
+#include "core/users/tenancy/OrgMember.hpp"
 
 namespace Tenancy {
 
@@ -591,7 +590,7 @@ public:
 EOF
 echo "==> Created $TENANCY/OrgMemberRepository.hpp"
 
-# ── 6. src/tenancy/OrgContext.hpp ────────────────────────────────────────
+# ── 6. src/core/users/tenancy/OrgContext.hpp ────────────────────────────────────────
 cat >"$TENANCY/OrgContext.hpp" <<'EOF'
 /**
  * @file OrgContext.hpp
@@ -602,7 +601,7 @@ cat >"$TENANCY/OrgContext.hpp" <<'EOF'
  *          when the user belongs to exactly one organization — with zero or
  *          more than one membership no claim is set and the client must pick
  *          via POST /orgs/{id}/switch. Guard consumers use API_REQUIRE_ORG
- *          (src/api/Guards.hpp), not this function directly.
+ *          (src/platform/http/Guards.hpp), not this function directly.
  */
 
 #pragma once
@@ -612,8 +611,8 @@ cat >"$TENANCY/OrgContext.hpp" <<'EOF'
 
 #include <drogon/HttpRequest.h>
 
-#include "security/Auth.hpp"
-#include "tenancy/OrgMemberRepository.hpp"
+#include "platform/security/Auth.hpp"
+#include "core/users/tenancy/OrgMemberRepository.hpp"
 
 namespace Tenancy {
 
@@ -648,7 +647,7 @@ inline std::optional<OrgContext> org_context_of(const drogon::HttpRequestPtr& re
 EOF
 echo "==> Created $TENANCY/OrgContext.hpp"
 
-# ── 7. src/tenancy/OrgPermissions.hpp ────────────────────────────────────
+# ── 7. src/core/users/tenancy/OrgPermissions.hpp ────────────────────────────────────
 cat >"$TENANCY/OrgPermissions.hpp" <<'EOF'
 /**
  * @file OrgPermissions.hpp
@@ -672,7 +671,7 @@ cat >"$TENANCY/OrgPermissions.hpp" <<'EOF'
  *
  *          Pure module: no DB, no Drogon — unit-tested without infra
  *          (tests/unit/test_org_permissions.cpp). Consumers use the
- *          API_REQUIRE_ORG_PERM macro (src/api/Guards.hpp), not allows().
+ *          API_REQUIRE_ORG_PERM macro (src/platform/http/Guards.hpp), not allows().
  *
  *          TODO after install: replace the example `widgets` row with your
  *          real resources (one row per org-scoped resource; `new-resource.sh
@@ -797,7 +796,7 @@ inline bool allows(const std::string& role, const std::string& resource, const s
 EOF
 echo "==> Created $TENANCY/OrgPermissions.hpp"
 
-# ── 8. src/api/OrganizationsController.hpp ───────────────────────────────
+# ── 8. src/core/admin/api/OrganizationsController.hpp ───────────────────────────────
 cat >"$ORGS_CTRL" <<'EOF'
 /**
  * @file OrganizationsController.hpp
@@ -839,20 +838,21 @@ cat >"$ORGS_CTRL" <<'EOF'
 
 #include <nlohmann/json.hpp>
 
-#include "api/Guards.hpp"
-#include "api/HandlerSupport.hpp"
-#include "api/RequestUtils.hpp"
-#include "api/Validation.hpp"
-#include "repositories/UserRepository.hpp"
-#include "security/Audit.hpp"
-#include "security/Auth.hpp"
-#include "tenancy/OrgContext.hpp"
-#include "tenancy/OrgMember.hpp"
-#include "tenancy/OrgMemberRepository.hpp"
-#include "tenancy/Organization.hpp"
-#include "tenancy/OrganizationRepository.hpp"
-#include "utils/ErrorResponse.hpp"
-#include "utils/Time.hpp"
+#include "core/users/tenancy/OrgGuards.hpp"
+#include "platform/http/Guards.hpp"
+#include "platform/http/HandlerSupport.hpp"
+#include "platform/http/RequestUtils.hpp"
+#include "platform/http/Validation.hpp"
+#include "core/users/data/UserRepository.hpp"
+#include "platform/security/Audit.hpp"
+#include "platform/security/Auth.hpp"
+#include "core/users/tenancy/OrgContext.hpp"
+#include "core/users/tenancy/OrgMember.hpp"
+#include "core/users/tenancy/OrgMemberRepository.hpp"
+#include "core/users/tenancy/Organization.hpp"
+#include "core/users/tenancy/OrganizationRepository.hpp"
+#include "platform/utils/ErrorResponse.hpp"
+#include "platform/utils/Time.hpp"
 
 namespace Api {
 
@@ -1281,14 +1281,19 @@ private:
 EOF
 echo "==> Created $ORGS_CTRL"
 
-# ── 9. Patch src/api/Guards.hpp — org guard macros ───────────────────────
-cat >"$TMP/guards_includes.frag" <<'EOF'
-#include "tenancy/OrgContext.hpp"
-#include "tenancy/OrgPermissions.hpp"
-EOF
-insert_after "$GUARDS" '#include "security/Auth.hpp"' "$TMP/guards_includes.frag"
+# ── 9. Org guard macros (beside tenancy: platform/ does not know about orgs) ─
+cat >"$ORG_GUARDS" <<'EOF'
+/**
+ * @file OrgGuards.hpp
+ * @brief API_REQUIRE_ORG / API_REQUIRE_ORG_PERM. Installed by scripts/add-orgs.sh.
+ */
 
-cat >"$TMP/guards_macros.frag" <<'EOF'
+#pragma once
+
+#include "core/users/tenancy/OrgContext.hpp"
+#include "core/users/tenancy/OrgPermissions.hpp"
+#include "platform/utils/ErrorResponse.hpp"
+
 /// Bind the caller's organization context (org id + tenant role) into `ctx`
 /// (Tenancy::OrgContext), or reject with 403. Fail-closed like
 /// API_REQUIRE_OWNER — deliberately NOT a no-op when auth is disabled:
@@ -1328,26 +1333,25 @@ cat >"$TMP/guards_macros.frag" <<'EOF'
     } while (0)
 
 EOF
-insert_before "$GUARDS" 'namespace Api {' "$TMP/guards_macros.frag"
-grep -q "API_REQUIRE_ORG_PERM" "$GUARDS" || die "failed to insert org macros into $GUARDS"
-echo "==> Patched $GUARDS (API_REQUIRE_ORG / API_REQUIRE_ORG_PERM)"
+grep -q "API_REQUIRE_ORG_PERM" "$ORG_GUARDS" || die "failed to write $ORG_GUARDS"
+echo "==> Created $ORG_GUARDS (API_REQUIRE_ORG / API_REQUIRE_ORG_PERM)"
 
-# ── 10. Patch src/api/Api.hpp — controller include ───────────────────────
-if ! grep -q '#include "api/OrganizationsController.hpp"' "$API_HPP"; then
-    printf '#include "api/OrganizationsController.hpp"\n' >"$TMP/api_include.frag"
-    insert_after "$API_HPP" '#include "api/Middleware.hpp"' "$TMP/api_include.frag"
-    grep -q '#include "api/OrganizationsController.hpp"' "$API_HPP" || die "failed to add the include to $API_HPP"
+# ── 10. Patch src/app/Api.hpp — controller include ───────────────────────
+if ! grep -q '#include "core/admin/api/OrganizationsController.hpp"' "$API_HPP"; then
+    printf '#include "core/admin/api/OrganizationsController.hpp"\n' >"$TMP/api_include.frag"
+    insert_after "$API_HPP" '#include "platform/http/Middleware.hpp"' "$TMP/api_include.frag"
+    grep -q '#include "core/admin/api/OrganizationsController.hpp"' "$API_HPP" || die "failed to add the include to $API_HPP"
     echo "==> Patched $API_HPP (#include OrganizationsController)"
 fi
 
-# ── 11. Patch src/api/AuthController.cpp — org claim + org_role in /me ───
-grep -q "tenancy/OrgContext.hpp" "$AUTH_CTRL" && die "$AUTH_CTRL already references tenancy — partial install?"
+# ── 11. Patch src/core/auth/api/AuthController.cpp — org claim + org_role in /me ───
+grep -q "core/users/tenancy/OrgContext.hpp" "$AUTH_CTRL" && die "$AUTH_CTRL already references tenancy — partial install?"
 
 cat >"$TMP/authctrl_includes.frag" <<'EOF'
-#include "tenancy/OrgContext.hpp"
-#include "tenancy/OrgMemberRepository.hpp"
+#include "core/users/tenancy/OrgContext.hpp"
+#include "core/users/tenancy/OrgMemberRepository.hpp"
 EOF
-insert_after "$AUTH_CTRL" '#include "security/SessionStore.hpp"' "$TMP/authctrl_includes.frag"
+insert_after "$AUTH_CTRL" '#include "platform/security/SessionStore.hpp"' "$TMP/authctrl_includes.frag"
 
 # mint_session: default the org claim when the user belongs to EXACTLY one
 # organization. Anchored on the issuer line that closes the access-claims
@@ -1441,7 +1445,7 @@ CREATE TRIGGER organizations_touch_updated_at
 
 -- org_members: membership of a user in an organization, with a tenant role.
 -- The CHECK list must stay in sync with Tenancy::is_valid_role()
--- (src/tenancy/Organization.hpp) and the OrgPermissions matrix.
+-- (src/core/users/tenancy/Organization.hpp) and the OrgPermissions matrix.
 CREATE TABLE IF NOT EXISTS org_members (
     id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     org_id      UUID NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
@@ -1599,27 +1603,6 @@ EOF
     echo "==> Appended OpenAPI block to $OPENAPI"
 fi
 
-# ── 14b. docs/module-deps.txt — declare the new tenancy edges ────────────
-# The module-DAG gate (scripts/check-module-deps.sh, added after the first
-# version of this kit) fails any cross-directory #include whose edge is not
-# declared. The kit introduces api -> tenancy plus tenancy's own
-# dependencies; insert each at its sorted position. Skipped edge-by-edge if
-# already present, and entirely on a fork that predates the gate.
-DEPS="$ROOT/docs/module-deps.txt"
-if [[ -f "$DEPS" ]]; then
-    add_edge_before() {
-        local edge="$1" anchor="$2"
-        grep -qxF "$edge" "$DEPS" && return 0
-        printf '%s\n' "$edge" >"$TMP/edge.frag"
-        insert_before "$DEPS" "$anchor" "$TMP/edge.frag"
-    }
-    add_edge_before 'api -> tenancy' 'api -> utils'
-    add_edge_before 'tenancy -> database' 'webhooks -> jobs'
-    add_edge_before 'tenancy -> repositories' 'webhooks -> jobs'
-    add_edge_before 'tenancy -> security' 'webhooks -> jobs'
-    echo "==> Declared tenancy edges in $DEPS"
-fi
-
 # ── 15. Tests ────────────────────────────────────────────────────────────
 cat >"$ROOT/tests/unit/test_org_permissions.cpp" <<'EOF'
 /**
@@ -1640,7 +1623,7 @@ cat >"$ROOT/tests/unit/test_org_permissions.cpp" <<'EOF'
 
 #include <gtest/gtest.h>
 
-#include "tenancy/OrgPermissions.hpp"
+#include "core/users/tenancy/OrgPermissions.hpp"
 
 namespace {
 
@@ -1731,7 +1714,7 @@ cat >"$ROOT/tests/integration/test_org_context.cpp" <<'EOF'
  * Mints real HS256 access tokens (Security::Auth::issue_hs256_jwt) and runs
  * them through the same Authenticator::verify_jwt() path the auth middleware
  * uses in production — this exercises the `org` claim parsing in
- * src/security/Auth.hpp, not just OrgContext's own logic. The resulting
+ * src/platform/security/Auth.hpp, not just OrgContext's own logic. The resulting
  * principal is stamped onto a bare request (TestHelpers::authed, mirroring
  * what the middleware does after verification) before calling
  * org_context_of(req) directly.
@@ -1748,12 +1731,12 @@ cat >"$ROOT/tests/integration/test_org_context.cpp" <<'EOF'
 
 #include <nlohmann/json.hpp>
 
-#include "repositories/RoleRepository.hpp"
-#include "repositories/UserRepository.hpp"
-#include "security/Auth.hpp"
-#include "tenancy/OrgContext.hpp"
-#include "tenancy/OrgMemberRepository.hpp"
-#include "tenancy/OrganizationRepository.hpp"
+#include "core/users/data/RoleRepository.hpp"
+#include "core/users/data/UserRepository.hpp"
+#include "platform/security/Auth.hpp"
+#include "core/users/tenancy/OrgContext.hpp"
+#include "core/users/tenancy/OrgMemberRepository.hpp"
+#include "core/users/tenancy/OrganizationRepository.hpp"
 #include "test_helpers.hpp"
 
 using json = nlohmann::json;
@@ -1885,8 +1868,8 @@ cat >"$ROOT/tests/integration/test_org_scoped_crud.cpp" <<'EOF'
 
 #include <nlohmann/json.hpp>
 
-#include "tenancy/OrgScoped.hpp"
-#include "tenancy/OrganizationRepository.hpp"
+#include "core/users/tenancy/OrgScoped.hpp"
+#include "core/users/tenancy/OrganizationRepository.hpp"
 #include "test_helpers.hpp"
 
 namespace {
@@ -1991,14 +1974,14 @@ cat >"$ROOT/tests/api/test_organizations_api.cpp" <<'EOF'
 
 #include <nlohmann/json.hpp>
 
-#include "api/OrganizationsController.hpp"
-#include "domain/Role.hpp"
-#include "domain/User.hpp"
-#include "repositories/RoleRepository.hpp"
-#include "repositories/UserRepository.hpp"
-#include "security/Auth.hpp"
-#include "tenancy/OrgMemberRepository.hpp"
-#include "tenancy/OrganizationRepository.hpp"
+#include "core/admin/api/OrganizationsController.hpp"
+#include "core/users/domain/Role.hpp"
+#include "core/users/domain/User.hpp"
+#include "core/users/data/RoleRepository.hpp"
+#include "core/users/data/UserRepository.hpp"
+#include "platform/security/Auth.hpp"
+#include "core/users/tenancy/OrgMemberRepository.hpp"
+#include "core/users/tenancy/OrganizationRepository.hpp"
 #include "test_fixtures.hpp"
 #include "test_helpers.hpp"
 
@@ -2330,7 +2313,7 @@ cat <<EOF
 
 Multi-tenancy starter installed. Next steps:
 
-  1. Permission matrix: src/tenancy/OrgPermissions.hpp ships with an EXAMPLE
+  1. Permission matrix: src/core/users/tenancy/OrgPermissions.hpp ships with an EXAMPLE
      'widgets' resource. Replace it with your real resources (one row per
      org-scoped resource) and mirror each row in kAllResources in
      tests/unit/test_org_permissions.cpp. Deny-by-default: a resource with

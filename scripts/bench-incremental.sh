@@ -26,12 +26,12 @@ command -v cmake >/dev/null 2>&1 || {
 
 # Hot headers: the most-edited / widest-fan-in modules (git churn + LOC).
 HOT=(
-    src/core/Core.hpp
-    src/api/Middleware.hpp
-    src/jobs/Jobs.hpp
-    src/database/Database.hpp
-    src/cache/Cache.hpp
-    src/security/Auth.hpp
+    src/app/Core.hpp
+    src/platform/http/Middleware.hpp
+    src/platform/jobs/Jobs.hpp
+    src/platform/db/Database.hpp
+    src/platform/cache/Cache.hpp
+    src/platform/security/Auth.hpp
 )
 
 echo "==> warming build (preset=$PRESET) — first run compiles everything"

@@ -11,7 +11,7 @@ map of all documentation; `docs/CONVENTIONS.md` is the pattern reference.
   `--owned` = per-user rows; `--org-scoped` = per-tenant rows (requires the
   orgs kit below).
 - Multi-tenancy starter (one-shot, NOT a runtime flag): `./scripts/add-orgs.sh`
-  — installs src/tenancy/, org guards, orgs API + migration + tests
+  — installs src/core/users/tenancy/, org guards, orgs API + migration + tests
   (docs/ORGS.md). Also available at bootstrap: `init-project.sh --with-orgs`.
 - Fork bootstrap: `./scripts/init-project.sh <name> [registry] [domain]` —
   `--no-demo` strips reference material; `--minimal` additionally runs
@@ -53,7 +53,7 @@ gates by construction. Hand-rolled versions usually don't.
 ## Invariants the CI gates enforce
 
 1. **Route triple-sync:** every `ADD_METHOD_TO` in a controller must also
-   appear in `Api::get_endpoints()` (`src/api/Endpoints.hpp`) **and** in
+   appear in `Api::get_endpoints()` (`src/app/Endpoints.hpp`) **and** in
    `docs/openapi.yaml`. `scripts/check-openapi-drift.sh` and
    `scripts/check-routes-registered.sh` fail CI on any mismatch. Response
    BODIES are checked too: the e2e bucket validates real responses against
@@ -92,14 +92,14 @@ gates by construction. Hand-rolled versions usually don't.
    zero rules; allowlist by VALUE regex, never by path.
 8. **Module dependency DAG** (`scripts/check-module-deps.sh`): every
    cross-directory `#include` in `src/` must be an edge declared in
-   `docs/module-deps.txt`. Hard rules: `utils/` includes only `utils/`;
-   `core/Core.hpp` (the composition root) is included ONLY by
-   `src/main.cpp`, `src/worker_main.cpp`, `src/api/HealthController.hpp`
-   and its own body file `src/core/Core.cpp`
+   `docs/adr/0008-feature-layout.md`. Hard rules: `utils/` includes only `utils/`;
+   `app/Core.hpp` (the composition root) is included ONLY by
+   `src/app/main.cpp`, `src/app/worker_main.cpp`, `src/app/HealthController.hpp`
+   and its own body file `src/app/Core.cpp`
    — for `Core::<module>_enabled()` / `Core::is_shutting_down()` include
    the tiny `core/Modules.hpp`; `webhooks` never includes `email` (shared
-   curl bootstrap lives in `utils/CurlInit.hpp`). `api/Api.hpp` is included
-   only by binary entry points (main.cpp, tests/e2e) — tests include the
+   curl bootstrap lives in `platform/utils/CurlInit.hpp`). `app/Api.hpp` is included
+   only by binary entry points (app/main.cpp, tests/e2e) — tests include the
    specific controller header they exercise.
 9. **Config key sync** (`scripts/check-config-sync.sh`): every
    `cfg.get<T>("json.path", "ENV", default)` read in `src/` must have its
@@ -152,7 +152,7 @@ explains the mechanism and the path lists).
 Release supply chain: release.yml also generates SPDX SBOMs (syft), signs
 all three images keyless with cosign by digest and attests the SBOMs
 (verify commands: SECURITY.md). The swagger-ui-dist CDN pin in
-`src/api/Middleware.cpp` is Renovate-tracked (regex manager, never
+`src/platform/http/Middleware.cpp` is Renovate-tracked (regex manager, never
 automerged — bumps need both sha384 SRI hashes re-pinned by hand, recipe in
 the comment at the pin); the nightly `swagger-sri-guard` job in
 gates-nightly.yml re-downloads the pinned files and fails on pin/hash drift.
@@ -188,7 +188,7 @@ CI; the fork enables it per `docs/RENDER-GATE.md`.
   in the site fork's commit b676430). Pattern instead: `INSERT ... ON CONFLICT
   DO NOTHING` → `SELECT ... FOR UPDATE` → compute the new value in C++ →
   plain `UPDATE` — canonical in-repo example: the wallet ledger in
-  `src/billing/Wallet.hpp`.
+  `src/modules/billing/data/Wallet.hpp`.
 - Don't use inja's default `{#`/`#}` comment markers in templates that carry
   TeX-like content — a `#1`-style macro parameter (`{#1}`) opens an inja
   comment that never closes and the whole render dies with a parser error at

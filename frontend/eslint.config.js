@@ -6,7 +6,7 @@ import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
   // schema.gen.ts is (re)generated from docs/openapi.yaml — not ours to lint.
-  { ignores: ['dist', 'src/lib/api/schema.gen.ts'] },
+  { ignores: ['dist', 'src/platform/lib/api/schema.gen.ts'] },
   {
     files: ['**/*.{ts,tsx}'],
     extends: [js.configs.recommended, ...tseslint.configs.recommended],
@@ -40,7 +40,7 @@ export default tseslint.config(
   // factories), not a component module — Fast Refresh does a full reload for
   // it by design, so the per-component hint is noise there.
   {
-    files: ['src/routes/manifest.tsx'],
+    files: ['src/app/routes/manifest.tsx'],
     rules: { 'react-refresh/only-export-components': 'off' },
   },
   // Plain-JS config files at the repo root (tailwind, postcss, this file).

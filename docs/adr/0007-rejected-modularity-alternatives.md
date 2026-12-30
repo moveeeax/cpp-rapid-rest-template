@@ -1,6 +1,6 @@
 # ADR 0007 — Rejected modularity alternatives: plugins, API DSL codegen, DI container
 
-Status: Accepted — 2026-08-22
+Status: Accepted — 2026-08-22. Its include gate and paths are replaced by [0008](0008-feature-layout.md).
 
 ## Context
 

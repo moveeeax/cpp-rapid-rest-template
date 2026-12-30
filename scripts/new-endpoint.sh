@@ -19,12 +19,12 @@
 #   --patch-openapi   Deprecated no-op kept for back-compat (now the default).
 #
 # What it does:
-#   1. Creates src/api/<ControllerName>.hpp with one handler.
+#   1. Creates src/modules/<name>/api/<ControllerName>.hpp (or extends an existing one) with one handler.
 #      - Path placeholders ({1},{2},...) become trailing `const std::string&`
 #        params (Drogon binds one per placeholder). A single {1} gets a uuid
 #        guard. Mutating verbs (Post/Put/Delete/Patch) get API_REQUIRE_ADMIN.
-#   2. Adds `#include "api/<ControllerName>.hpp"` to src/api/Api.hpp.
-#   3. Inserts a row into get_endpoints() (src/api/Endpoints.hpp).
+#   2. Adds `#include "modules/<name>/api/<ControllerName>.hpp"` to src/app/Api.hpp.
+#   3. Inserts a row into get_endpoints() (src/app/Endpoints.hpp).
 #   4. Patches docs/openapi.yaml (unless --no-openapi).
 #   5. (Optional) Creates tests/api/test_<lower>.cpp.
 #
@@ -144,9 +144,15 @@ build_handler_body() {
 HANDLER_BODY="$(build_handler_body)"
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-FILE="$ROOT/src/api/${NAME}.hpp"
-API_HPP="$ROOT/src/api/Api.hpp"             # controller #include lives here
-ENDPOINTS_HPP="$ROOT/src/api/Endpoints.hpp" # the route registry moved here
+FILE="$(find "$ROOT/src" -name "${NAME}.hpp" | head -n 1)"
+if [[ -z "$FILE" ]]; then
+    STEM="${NAME%Controller}"
+    FILE="$ROOT/src/modules/$(printf '%s' "$STEM" | tr '[:upper:]' '[:lower:]')/api/${NAME}.hpp"
+    mkdir -p "$(dirname "$FILE")"
+fi
+INCLUDE_PATH="${FILE#"$ROOT/src/"}"
+API_HPP="$ROOT/src/app/Api.hpp"             # controller #include lives here
+ENDPOINTS_HPP="$ROOT/src/app/Endpoints.hpp" # the route registry moved here
 
 # ── 1. Create or extend the controller file ─────────────────────────────
 if [[ ! -f "$FILE" ]]; then
@@ -163,12 +169,12 @@ if [[ ! -f "$FILE" ]]; then
 
 #include <nlohmann/json.hpp>
 
-// Controllers must NOT include api/Api.hpp (it includes the controllers — that
+// Controllers must NOT include app/Api.hpp (it includes the controllers — that
 // would cycle). Pull only the small shared helpers.
-#include "api/Guards.hpp"        // API_REQUIRE_ADMIN / API_REQUIRE_PRINCIPAL
-#include "api/RequestUtils.hpp"  // parse_int / parse_page_params / is_valid_uuid
-#include "api/Validation.hpp"
-#include "utils/ErrorResponse.hpp"  // Response::ok / ErrorResponse::*
+#include "platform/http/Guards.hpp"        // API_REQUIRE_ADMIN / API_REQUIRE_PRINCIPAL
+#include "platform/http/RequestUtils.hpp"  // parse_int / parse_page_params / is_valid_uuid
+#include "platform/http/Validation.hpp"
+#include "platform/utils/ErrorResponse.hpp"  // Response::ok / ErrorResponse::*
 
 namespace Api {
 
@@ -223,10 +229,10 @@ else
     fi
 fi
 
-# ── 2. Wire include into src/api/Api.hpp ────────────────────────────────
-if ! grep -q "#include \"api/${NAME}.hpp\"" "$API_HPP"; then
-    awk -v inc="#include \"api/${NAME}.hpp\"" '
-        /#include "api\/JobsController.hpp"/ {
+# ── 2. Wire include into src/app/Api.hpp ────────────────────────────────
+if ! grep -q "#include \"${INCLUDE_PATH}\"" "$API_HPP"; then
+    awk -v inc="#include \"${INCLUDE_PATH}\"" '
+        /#include "core\/admin\/api\/JobsController.hpp"/ {
             print; print inc; printed=1; next
         }
         { print }
@@ -252,7 +258,7 @@ else
     if grep -qF "\"${ROUTE}\", \"${NAME}::${HANDLER}\"" "$ENDPOINTS_HPP"; then
         echo "==> Added get_endpoints() row for ${METHOD_UPPER} ${ROUTE}"
     else
-        echo "ERROR: failed to insert get_endpoints() row — add it to src/api/Endpoints.hpp by hand" >&2
+        echo "ERROR: failed to insert get_endpoints() row — add it to src/app/Endpoints.hpp by hand" >&2
         exit 1
     fi
 fi
@@ -376,9 +382,9 @@ if [[ $WITH_TEST -eq 1 ]]; then
 
 #include <nlohmann/json.hpp>
 
-// api/Api.hpp is pulled in for test builds only — it registers every
+// app/Api.hpp is pulled in for test builds only — it registers every
 // controller. Production controllers never include it (it would cycle).
-#include "api/Api.hpp"
+#include "app/Api.hpp"
 #include "test_helpers.hpp"
 ${FIXTURES_INCLUDE}
 

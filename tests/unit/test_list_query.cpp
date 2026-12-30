@@ -9,7 +9,7 @@
 
 #include <gtest/gtest.h>
 
-#include "repositories/ListQuery.hpp"
+#include "platform/db/ListQuery.hpp"
 
 using Repositories::safe_order_by;
 

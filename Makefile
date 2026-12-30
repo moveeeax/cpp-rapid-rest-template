@@ -571,7 +571,7 @@ frontend-install:  ## npm install in the frontend/ project
 frontend-dev:      ## Vite dev server on http://localhost:5173 (proxies /api -> :8080)
 	cd frontend && npm run dev
 
-frontend-gen-api:  ## Regenerate frontend/src/lib/api/schema.gen.ts from docs/openapi.yaml
+frontend-gen-api:  ## Regenerate frontend/src/platform/lib/api/schema.gen.ts from docs/openapi.yaml
 	cd frontend && npm run gen:api
 
 frontend-build:    ## Production build: tsc -b && vite build -> frontend/dist/

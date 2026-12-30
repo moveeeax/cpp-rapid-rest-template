@@ -1,141 +1,101 @@
 #!/usr/bin/env bash
-# Directory-level include-dependency gate for src/.
+# Layer gate for src/ (docs/adr/0008-feature-layout.md).
 #
-# The include graph IS the architecture: the phase-1 modularity work
-# measured that Guards.hpp -> Core.hpp made every controller transitively
-# include Kafka/PayPal/OTel, so touching Core recompiled 22 of 64 TUs.
-# This gate keeps the untangled graph untangled: every cross-directory
-# `#include "dir/File.hpp"` in src/ must correspond to an edge declared in
-# docs/module-deps.txt, plus three hard-coded rules that stay forbidden
-# even if someone adds the edge to the declaration file:
+# Every `#include "..."` of a project header must follow these rules:
 #
-#   1. utils/ includes nothing outside utils/ (it is the bottom layer).
-#   2. core/Core.hpp (the composition root that pulls every subsystem) is
-#      included only by the binary entry points and api/HealthController.hpp
-#      — everyone else uses the tiny core/Modules.hpp.
-#   3. webhooks -> email is dead (it closed the email/jobs/webhooks cycle).
+#   app/            may include anything.
+#   modules/<name>/ may include platform/, core/users/ and itself.
+#   core/<name>/    may include platform/, core/users/ and itself.
+#   core/users/     may include platform/ and itself.
+#   platform/       may include platform/ only.
 #
-# Pure bash+grep, runs in well under a second, no build needed.
+# Directories must not include each other in a ring.
+#
+# platform/utils/ is the bottom: it includes nothing but itself. Includes must be
+# written from src/ (no relative paths), so that a rule cannot be walked around.
+#
+# Pure bash, no build needed.
 set -euo pipefail
 
 REPO="${REPO_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 SRC="$REPO/src"
-DEPS="$REPO/docs/module-deps.txt"
 
 [ -d "$SRC" ] || {
     echo "check-module-deps: $SRC not found" >&2
     exit 1
 }
-[ -f "$DEPS" ] || {
-    echo "check-module-deps: $DEPS not found — the gate has no edge declaration to check against" >&2
-    exit 1
+
+# The unit a path belongs to: app, platform, platform/utils, core/<name>, modules/<name>.
+unit_of() {
+    local IFS=/
+    # shellcheck disable=SC2086
+    set -- $1
+    case "$1" in
+    app) echo app ;;
+    platform) if [ "${2:-}" = utils ]; then echo platform/utils; else echo platform; fi ;;
+    core | modules) echo "$1/${2:-}" ;;
+    *) echo "?" ;;
+    esac
 }
 
-# Files (relative to src/) that may include the composition root. Everything
-# else must use core/Modules.hpp for the module switches / shutdown flag.
-# core/Core.cpp is Core.hpp's own body file (de-inlined into app_core).
-CORE_HPP_ALLOWED="main.cpp worker_main.cpp api/HealthController.hpp core/Core.cpp"
+allowed() { # from to
+    [ "$1" = "$2" ] && return 0
+    case "$1" in
+    app) return 0 ;;
+    platform/utils) return 1 ;;
+    platform) [[ "$2" == platform* ]] ;;
+    core/users) [[ "$2" == platform* ]] ;;
+    core/* | modules/*) [[ "$2" == platform* || "$2" == core/users ]] ;;
+    *) return 1 ;;
+    esac
+}
 
 fail=0
-
-# ── the declaration itself must not legalize a hard-forbidden edge ───────────
-allowed_edges="$(sed 's/#.*//' "$DEPS" | grep -E '^[a-z_]+ -> [a-z_]+$' || true)"
-if [ -z "$allowed_edges" ]; then
-    echo "check-module-deps: no edges parsed from $DEPS — a gate with an empty" >&2
-    echo "  allowlist would reject everything (or a typo'd one would check nothing)." >&2
-    exit 1
-fi
-while IFS= read -r edge; do
-    from="${edge%% -> *}"
-    to="${edge##* -> }"
-    if [ "$from" = "webhooks" ] && [ "$to" = "email" ]; then
-        echo "ERROR: docs/module-deps.txt declares the FORBIDDEN edge 'webhooks -> email'" >&2
-        echo "  — that edge closed the email/jobs/webhooks include cycle. The shared curl" >&2
-        echo "  bootstrap lives in utils/CurlInit.hpp; use that instead of legalizing it." >&2
+seen=0
+edges=""
+while IFS=: read -r file line; do
+    rel="${file#"$SRC"/}"
+    inc="${line#*\"}"
+    inc="${inc%%\"*}"
+    [ "$inc" = "version.hpp" ] && inc="app/version.hpp" # generated from app/version.hpp.in
+    from="$(unit_of "$rel")"
+    to="$(unit_of "$inc")"
+    seen=$((seen + 1))
+    if [ "$from" = "?" ]; then
+        echo "ERROR: src/$rel is outside app/, core/, modules/ and platform/" >&2
+        fail=1
+    elif [ "$to" = "?" ]; then
+        echo "ERROR: src/$rel includes \"$inc\": write project includes from src/ (platform/..., core/..., modules/..., app/...)" >&2
+        fail=1
+    elif ! allowed "$from" "$to"; then
+        echo "ERROR: forbidden dependency $from -> $to: src/$rel includes \"$inc\"" >&2
         fail=1
     fi
-    if [ "$from" = "utils" ] && [ "$to" != "utils" ]; then
-        echo "ERROR: docs/module-deps.txt declares 'utils -> $to' — utils/ is the bottom" >&2
-        echo "  layer and may not depend on any other src/ directory." >&2
-        fail=1
-    fi
-done <<<"$allowed_edges"
+    # Directory-level edge (platform/jobs -> platform/cache) for the cycle check.
+    a="$(cut -d/ -f1,2 <<<"$rel")"
+    b="$(cut -d/ -f1,2 <<<"$inc")"
+    [ "$a" = "$b" ] || edges+="$a $b"$'\n'
+done < <(grep -r --include='*.hpp' --include='*.cpp' -E '^[[:space:]]*#include[[:space:]]+"' "$SRC" || true)
 
-# ── actual edges: every project include in src/, attributed to its file ──────
-# Output of the pipeline: "<file>|<from_dir> -> <to_dir>|<included_path>".
-edges_seen=""
-while IFS='|' read -r file edge inc; do
-    from="${edge%% -> *}"
-    to="${edge##* -> }"
+# Sources next to the four roots would escape every rule above.
+while IFS= read -r stray; do
+    echo "ERROR: ${stray#"$REPO"/} is outside app/, core/, modules/ and platform/" >&2
+    fail=1
+done < <(find "$SRC" -type f \( -name '*.hpp' -o -name '*.cpp' \) \
+    ! -path "$SRC/app/*" ! -path "$SRC/core/*" ! -path "$SRC/modules/*" ! -path "$SRC/platform/*")
 
-    # Rule 1: utils/ is the bottom layer.
-    if [ "$from" = "utils" ] && [ "$to" != "utils" ]; then
-        echo "ERROR: forbidden edge utils -> $to" >&2
-        echo "  $file includes \"$inc\" — utils/ may not depend on other src/ directories." >&2
-        fail=1
-        continue
-    fi
-
-    # Rule 3: the webhooks -> email cycle edge stays dead.
-    if [ "$from" = "webhooks" ] && [ "$to" = "email" ]; then
-        echo "ERROR: forbidden edge webhooks -> email" >&2
-        echo "  $file includes \"$inc\" — this edge closed the email/jobs/webhooks include" >&2
-        echo "  cycle. For curl_global_init use utils/CurlInit.hpp." >&2
-        fail=1
-        continue
-    fi
-
-    # Rule 2: core/Core.hpp only from the explicit allowlist.
-    if [ "$inc" = "core/Core.hpp" ]; then
-        ok=0
-        for allowed in $CORE_HPP_ALLOWED; do
-            [ "$file" = "src/$allowed" ] && ok=1
-        done
-        if [ "$ok" -eq 0 ]; then
-            echo "ERROR: forbidden include of the composition root: $file includes \"core/Core.hpp\"" >&2
-            echo "  Only these may include Core.hpp: $(echo "$CORE_HPP_ALLOWED" | sed 's/[^ ]*/src\/&/g')." >&2
-            echo "  For Core::<module>_enabled() / Core::is_shutting_down() include \"core/Modules.hpp\"." >&2
-            fail=1
-            continue
-        fi
-    fi
-
-    # Same-directory includes are always fine.
-    [ "$from" = "$to" ] && continue
-
-    if ! printf '%s\n' "$allowed_edges" | grep -qxF "$from -> $to"; then
-        echo "ERROR: undeclared edge $from -> $to" >&2
-        echo "  $file includes \"$inc\", but 'docs/module-deps.txt' has no '$from -> $to' line." >&2
-        echo "  Either drop the include or (if the dependency is genuinely intended)" >&2
-        echo "  declare the edge there in the same PR." >&2
-        fail=1
-        continue
-    fi
-    edges_seen="$edges_seen$from -> $to"$'\n'
-done < <(
-    grep -rn --include='*.hpp' --include='*.cpp' '#include "' "$SRC" |
-        sed -E 's|^'"$SRC"'/([^:]+):[0-9]+:[[:space:]]*#include "([^"]+)".*|\1\|\2|' |
-        awk -F'|' '{
-            from = $1; sub(/\/[^\/]*$/, "", from)
-            if (from == $1) from = "root"          # top-level file (main.cpp)
-            to = $2; sub(/\/[^\/]*$/, "", to)
-            if (to == $2) to = "root"              # bare include (version.hpp)
-            printf "src/%s|%s -> %s|%s\n", $1, from, to, $2
-        }' | LC_ALL=C sort -u
-)
-
-# ── stale declarations: warn, don't fail ─────────────────────────────────────
-# An edge nobody uses anymore is latent permission for a regression; trim it.
-while IFS= read -r edge; do
-    [ -n "$edge" ] || continue
-    if ! printf '%s' "$edges_seen" | grep -qxF "$edge"; then
-        echo "WARNING: docs/module-deps.txt declares '$edge' but no include uses it — consider removing the line." >&2
-    fi
-done <<<"$allowed_edges"
-
-if [ "$fail" -ne 0 ]; then
+if [ "$seen" -eq 0 ]; then
+    echo "check-module-deps: no project includes found under $SRC — the gate would check nothing" >&2
     exit 1
 fi
 
-edge_count="$(printf '%s' "$edges_seen" | sort -u | grep -c . || true)"
-echo "✓ module deps OK: $edge_count cross-directory edge(s), all declared in docs/module-deps.txt"
+# The layers say who may look down; inside one layer the directories must not
+# form a ring. app/ is exempt: nothing may include it, so it cannot close one.
+if ! loop="$(grep -v '^app/' <<<"$edges" | grep . | sort -u | tsort 2>&1 >/dev/null)"; then
+    echo "ERROR: include cycle between directories:" >&2
+    sed 's/^tsort: /  /' <<<"$loop" >&2
+    fail=1
+fi
+
+[ "$fail" -eq 0 ] || exit 1
+echo "✓ layers OK: $seen project include(s) follow docs/adr/0008-feature-layout.md"

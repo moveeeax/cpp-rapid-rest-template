@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Check that every route a controller registers with Drogon via ADD_METHOD_TO is
-# also listed in Api::get_endpoints() (src/api/Endpoints.hpp) — the single source
+# also listed in Api::get_endpoints() (src/app/Endpoints.hpp) — the single source
 # of truth that --print-routes and check-openapi-drift.sh read from.
 #
 # Without this, a hand-written ADD_METHOD_TO silently drifts out of the registry:
@@ -9,15 +9,16 @@
 # symmetric counterpart to scripts/check-openapi-drift.sh.
 #
 # Strategy: extract (METHOD, /path) tuples from every ADD_METHOD_TO in
-# src/api/*.hpp and from get_endpoints(), normalize {param} placeholders, and
+# every src/**/*Controller.hpp and from get_endpoints(), normalize {param} placeholders, and
 # assert each ADD_METHOD_TO tuple is present in the registry. (One direction:
 # the registry legitimately has extra entries like /healthz, /metrics that are
 # registered without ADD_METHOD_TO.)
 set -euo pipefail
 
 REPO="${REPO_ROOT:-$(cd "$(dirname "$0")/.." && pwd)}"
-ENDPOINTS="$REPO/src/api/Endpoints.hpp"
-API_DIR="$REPO/src/api"
+ENDPOINTS="$REPO/src/app/Endpoints.hpp"
+SRC="$REPO/src"
+mapfile -t HEADERS < <(find "$SRC" -name '*Controller.hpp' | LC_ALL=C sort)
 
 [[ -f "$ENDPOINTS" ]] || {
     echo "error: $ENDPOINTS not found" >&2
@@ -42,11 +43,11 @@ while IFS= read -r line; do
         echo "MISSING from Api::get_endpoints() (Endpoints.hpp): $tuple" >&2
         missing=1
     fi
-done < <(grep -rhoE 'ADD_METHOD_TO\([^;]*\)' "$API_DIR"/*.hpp)
+done < <(grep -rhoE 'ADD_METHOD_TO\([^;]*\)' "${HEADERS[@]}")
 
 if [[ "$missing" -ne 0 ]]; then
     echo "" >&2
-    echo "Add the missing route(s) to Api::get_endpoints() in src/api/Endpoints.hpp" >&2
+    echo "Add the missing route(s) to Api::get_endpoints() in src/app/Endpoints.hpp" >&2
     echo "(method + path), or --print-routes and the OpenAPI drift check won't see them." >&2
     exit 1
 fi
@@ -56,7 +57,7 @@ fi
 # paths from both the controllers and the registry.
 unversioned="$(
     {
-        grep -rhoE 'ADD_METHOD_TO\([^,]+,[[:space:]]*"[^"]+"' "$API_DIR"/*.hpp |
+        grep -rhoE 'ADD_METHOD_TO\([^,]+,[[:space:]]*"[^"]+"' "${HEADERS[@]}" |
             grep -oE '"[^"]+"$' | tr -d '"'
         grep -hoE '\{"[A-Z]+",[[:space:]]*"[^"]+"' "$ENDPOINTS" | grep -oE '"[^"]+"$' | tr -d '"'
     } | sort -u | grep -E '^/api/' | grep -vE '^/api/v[0-9]+/' || true

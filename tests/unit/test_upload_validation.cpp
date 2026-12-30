@@ -13,7 +13,7 @@
 
 #include <gtest/gtest.h>
 
-#include "api/UploadController.hpp"
+#include "modules/content/api/UploadController.hpp"
 
 namespace {
 

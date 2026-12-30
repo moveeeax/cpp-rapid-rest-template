@@ -20,7 +20,7 @@ spec:
         app: kafka
     spec:
       nodeSelector:
-        kubernetes.io/arch: amd64
+        kubernetes.io/arch: arm64
       containers:
         - name: kafka
           image: apache/kafka:4.4.0

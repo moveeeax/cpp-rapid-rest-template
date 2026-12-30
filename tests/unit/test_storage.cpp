@@ -10,7 +10,7 @@
 
 #include <gtest/gtest.h>
 
-#include "storage/Storage.hpp"
+#include "platform/storage/Storage.hpp"
 
 namespace {
 

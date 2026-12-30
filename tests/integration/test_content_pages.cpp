@@ -20,9 +20,9 @@
 
 #include <nlohmann/json.hpp>
 
-#include "api/ContentPagesController.hpp"
-#include "repositories/PostRepository.hpp"
-#include "security/Tokens.hpp"
+#include "modules/content/api/ContentPagesController.hpp"
+#include "modules/content/data/PostRepository.hpp"
+#include "platform/security/Tokens.hpp"
 #include "test_helpers.hpp"
 
 using json = nlohmann::json;

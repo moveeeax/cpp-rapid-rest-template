@@ -118,7 +118,7 @@ worker:
 
 # ---------------------------------------------------------------
 # Graceful shutdown (for background workers the drain is bounded by
-# brpopTimeout — see worker_main.cpp). Give k8s enough grace so in-flight
+# brpopTimeout — see app/worker_main.cpp). Give k8s enough grace so in-flight
 # jobs can complete cleanly.
 # ---------------------------------------------------------------
 shutdown:

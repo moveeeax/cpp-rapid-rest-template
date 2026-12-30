@@ -18,7 +18,7 @@ This wires `.pre-commit-config.yaml` into a git hook. Each commit runs:
 - YAML / JSON parse validation.
 - A large-file guard (rejects blobs > 512 KiB).
 - `gitleaks` — secret-scanning over the staged diff.
-- `scripts/check-openapi-drift.sh` — only when `src/api/Endpoints.hpp` or
+- `scripts/check-openapi-drift.sh` — only when `src/app/Endpoints.hpp` or
   `docs/openapi.yaml` is touched. Verifies `(method, path)` tuples match
   on both sides; catches verb-only changes the path-only diff missed.
 - `scripts/lint-openapi.sh` (Spectral) on `docs/openapi.yaml` — best-effort,
@@ -79,7 +79,7 @@ Fragments are folded into `[Unreleased]` (and deleted) at release time by
 
 ## Code style
 
-- C++20. Header-only modules under `src/`, single `main.cpp` per binary.
+- C++20. Header-only modules under `src/`, single `app/main.cpp` per binary.
 - `clang-format` (`.clang-format` in repo) is enforced by CI — run locally
   before pushing.
 - `clang-tidy` config in `.clang-tidy` — new code should not regress the lint
@@ -102,7 +102,7 @@ Fragments are folded into `[Unreleased]` (and deleted) at release time by
 ## Security
 
 - Never commit secrets. `config/*.json` must use `${VAR}` placeholders.
-- Anything touching `src/security/` requires review by the security team
+- Anything touching `src/platform/security/` requires review by the security team
   (see `CODEOWNERS`).
 - Report vulnerabilities privately per `SECURITY.md`.
 

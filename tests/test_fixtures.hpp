@@ -19,10 +19,10 @@
 
 #include <nlohmann/json.hpp>
 
-#include "jobs/Jobs.hpp"
-#include "security/Auth.hpp"
-#include "utils/Base64.hpp"
-#include "utils/Crypto.hpp"
+#include "platform/jobs/Jobs.hpp"
+#include "platform/security/Auth.hpp"
+#include "platform/utils/Base64.hpp"
+#include "platform/utils/Crypto.hpp"
 
 namespace TestFixtures {
 

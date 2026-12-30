@@ -15,7 +15,7 @@
 
 #include <nlohmann/json.hpp>
 
-#include "email/Templates.hpp"
+#include "platform/mail/Templates.hpp"
 #include "test_helpers.hpp"
 
 using json = nlohmann::json;

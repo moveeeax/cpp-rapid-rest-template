@@ -19,7 +19,7 @@ lines. Backticks, links and inline markdown are fine.
 Example — `changelog.d/wallet-topup.added.md`:
 
     PayPal checkout top-ups credited to the append-only wallet ledger
-    (`src/billing/Wallet.hpp`), idempotent under webhook redelivery.
+    (`src/modules/billing/data/Wallet.hpp`), idempotent under webhook redelivery.
 
 At release time `scripts/release.sh` (or a manual
 `./scripts/assemble-changelog.sh`) folds every fragment into

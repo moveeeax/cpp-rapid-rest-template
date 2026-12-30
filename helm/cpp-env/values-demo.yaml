@@ -70,7 +70,7 @@ demoReset:
 
 cpp-api:
   image:
-    tag: "1.7.0"      # pinned known-good amd64 build (unprefixed — release.yml strips the v); bump when a newer one ships
+    tag: "1.7.0"      # pinned release build (unprefixed — release.yml strips the v); bump when a newer one ships
   externalKafka:
     enabled: false
   externalDatabase:

@@ -125,12 +125,11 @@ methodology and a results template.
   `terminationGracePeriodSeconds`, `ServiceMonitor`, opt-in `PrometheusRule`
   with baseline SLO alerts, opt-in `ExternalSecret` skeleton for Vault /
   AWS / GCP secret stores.
-- GitHub Actions: build + unit/integration tests on `ubuntu-latest`, gitleaks
+- GitHub Actions: build + unit/integration tests on arm64 runners, gitleaks
   secret scan, clang-format / clang-tidy lints, ASan + UBSan and TSan
   sanitizer builds, a runtime-smoke image check, helm-render and OpenAPI-drift
-  gates. The `release.yml` job Trivy-scans and publishes the **multi-arch**
-  (amd64 + arm64) image on `v*` tags — see the arch
-  note under [Kubernetes](#kubernetes) before deploying to an amd64 cluster.
+  gates. The `release.yml` job Trivy-scans and publishes `linux/arm64` images
+  on `v*` tags.
 - `CODEOWNERS`, `SECURITY.md`, `CONTRIBUTING.md`, `CHANGELOG.md`, PR templates.
 - Production config profile (`config/config.production.json`) gated by
   `make prod-check` — auth on, cookies secure, limiter fail-closed, docs UI
@@ -155,7 +154,7 @@ methodology and a results template.
 - Email pipeline: SMTP via libcurl + inja templates; Mailpit dev
   sidecar at http://localhost:8025. Account emails are delivered through
   the jobs queue (`account_email` type, handled by
-  `src/email/AccountEmailWorker.hpp`) when `mail.via_jobs` is on (the
+  `src/core/users/emails/AccountEmailWorker.hpp`) when `mail.via_jobs` is on (the
   default) — so confirm/reset links get DLQ + retries — with an inline
   send fallback when Jobs is off or the enqueue fails.
 - Argon2id password hashing (libsodium).
@@ -291,8 +290,8 @@ Typical order:
    [`migrations/README.md`](migrations/README.md) for naming and
    [`docs/EXAMPLES.md`](docs/EXAMPLES.md) for a worked `users` example.
 2. **Generate a controller** — `./scripts/new-endpoint.sh FooController Get /api/v1/foo`
-   creates the stub, wires the include into `src/api/Api.hpp`, adds a row
-   to `Api::get_endpoints()` in `src/api/Endpoints.hpp`, and prints an
+   creates the stub, wires the include into `src/app/Api.hpp`, adds a row
+   to `Api::get_endpoints()` in `src/app/Endpoints.hpp`, and prints an
    OpenAPI stub. Pass `--with-test` to
    also emit `tests/api/test_<name>.cpp`, and `--patch-openapi` to insert
    the path block into `docs/openapi.yaml` in place instead of just
@@ -311,8 +310,8 @@ Typical order:
    non-zero if anything is pending.
 7. **Background work** — `./scripts/new-job.sh reindex` (or
    `make new-job TYPE=reindex`) scaffolds a self-registering job handler under
-   `src/jobs/handlers/`; it prints the one `#include` to add to
-   `src/worker_main.cpp`. Submit work with `Jobs::submit("reindex", payload)`.
+   `src/modules/<type>/jobs/`; it prints the one `#include` to add to
+   `src/app/worker_main.cpp`. Submit work with `Jobs::submit("reindex", payload)`.
 
 ### Run the full tests
 
@@ -387,18 +386,18 @@ The template already ships a full auth / RBAC / admin / audit / API-key domain
 `ApiKeyController`), a content module behind `content.enabled`
 (`PostsController`, `UploadController`, `ContentPagesController`), and the
 infrastructure controllers (`HealthController`, `JobsController`) —
-you start from a working example, not a blank `src/api/`. For *your* resource, a
+you start from a working example, not a blank `src/`. For *your* resource, a
 worked CRUD stack — typed DTO + repository + controller + migration + test —
 lives in [`docs/EXAMPLES.md`](docs/EXAMPLES.md). Copy from there, don't try to
 invent it from scratch.
 
-1. Add the route to a controller (existing or new) under `src/api/`:
+1. Add the route to a controller (existing or new) in its `api/` folder under `src/core/` or `src/modules/`:
    ```cpp
    METHOD_LIST_BEGIN
    ADD_METHOD_TO(MyController::listThings, "/api/v1/things", Get);
    METHOD_LIST_END
    ```
-2. Register the new route in `Api::get_endpoints()` in `src/api/Endpoints.hpp`
+2. Register the new route in `Api::get_endpoints()` in `src/app/Endpoints.hpp`
    (the route registry, surfaced at `/`).
 3. Update `docs/openapi.yaml` — manually, and CI holds you to it:
    `scripts/check-openapi-drift.sh` fails the pipeline on any
@@ -475,18 +474,10 @@ helm upgrade --install api ./helm/cpp-api -n prod -f helm/cpp-api/values-prod.ya
 # repeat for cpp-worker (its datastore/auth MUST match) and cpp-frontend
 ```
 
-**Image architecture — match it to your nodes.** CI builds the image only to run
-tests (no publish); the `release.yml` tag job publishes a **multi-arch** (amd64 +
-arm64) manifest on `v*` tags. If your cluster is amd64 (the example overlays'
-`nodeSelector` assumes it) you must deploy an amd64 image — pull from a multi-arch
-tag, or build for amd64 yourself:
-
-```bash
-docker buildx build --platform linux/amd64 --target runtime \
-  -t your-registry/your-project:$(git rev-parse --short HEAD)-amd64 --push .
-```
-
-A mismatch shows up as `exec format error` / `CrashLoopBackOff` on first roll-out.
+**Image architecture: arm64.** CI runs on arm64 runners and the `release.yml`
+tag job publishes `linux/arm64` images; the chart examples select arm64 nodes.
+A cluster with other nodes has to build its own images. A mismatch shows up as
+`exec format error` / `CrashLoopBackOff` on first roll-out.
 
 Per-cluster secrets and overrides go in untracked files — `helm/**/values-prod.yaml`,
 `helm/values.*.yaml`, and `helm/*.local.yaml` are all gitignored. Either pass
@@ -507,29 +498,19 @@ The [SECURITY.md](SECURITY.md) hardening checklist walks through every one.
 ## Repo layout
 
 ```
-src/
-  api/           HTTP controllers + endpoint registry + middleware pipeline
-    Api.hpp           controller includes + middleware wiring (register_controllers)
-    Endpoints.hpp     get_endpoints() — the route registry (drift-checked vs openapi.yaml)
-    Middleware.hpp    middleware bodies (request id → content type → auth → csrf → rate limit → idempotency → cors)
-    Guards.hpp        handler guards (API_REQUIRE_ADMIN / _PRINCIPAL / _JOBS_READY macros, require_content_enabled, require_valid_uuid)
-    RequestUtils.hpp  parse_int, clamp_int, parse_page_params, is_valid_uuid, normalize_path_for_metrics
-    Validation.hpp    composable request-body validators
-    *Controller.hpp   Built-in controllers: Auth, Account, Admin, Audit, ApiKey, Health, Jobs + the content module (Posts, Upload, ContentPages). Add your own with scripts/new-endpoint.sh; docs/EXAMPLES.md walks through a full Users CRUD.
-  cache/         Redis client (standalone or Sentinel HA)
-  core/          Application lifecycle (init, health, shutdown)
-  database/      Postgres pool + migrations
-  domain/        Domain structs (User, Role, AuditEntry, ApiKey, Post)
-  email/         SMTP mailer + account-email templates and the account_email job worker
-  jobs/          Redis-backed job queue + DLQ
-  messaging/     Kafka producer/consumer
-  observability/ Logger, Prometheus, OpenTelemetry tracer, W3C Trace Context
-  repositories/  SQL repositories (CrudBase, User/Role/Audit/ApiKey/Post, typed SQL errors)
-  security/      Auth (JWT/Bearer) + RateLimit + Idempotency
-  storage/       Object/file storage seam (local-disk backend, S3/GCS-swappable)
-  tasks/         Drogon-timer-based task scheduler
-  utils/         Config (JSON + env), Retry, Strings, ErrorResponse
-  webhooks/      Outbound webhooks (HMAC-signed, delivered via the job system)
+src/                 four roots, rules in docs/adr/0008-feature-layout.md
+  platform/          technical code, knows no user and no feature
+    http/              middleware, guards, request helpers, validation
+    db/ cache/         Postgres pool and migrations; Redis
+    jobs/ messaging/ tasks/ webhooks/
+    mail/ storage/ security/ observability/ config/ utils/ lifecycle/
+  core/              what the template cannot run without
+    users/             User, Role, their repositories, account e-mails
+    auth/ account/ admin/
+  modules/           optional features, one folder each
+    content/           posts, uploads, sitemap (the worked example)
+    billing/
+  app/               main, worker, route registry (Endpoints.hpp), start-up
 
 tests/
   unit/          Pure C++ tests (no external services)

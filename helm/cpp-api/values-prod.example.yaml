@@ -29,10 +29,9 @@ image:
   tag: latest
   pullPolicy: Always
 
-# Deploy arch — MUST match your cluster nodes (CI builds arm64; many clusters
-# are amd64). Set to the arch your image is actually built for.
+# Deploy arch: the release images are linux/arm64.
 nodeSelector:
-  kubernetes.io/arch: amd64
+  kubernetes.io/arch: arm64
 
 resources:
   requests:

@@ -114,7 +114,7 @@ RUN --mount=type=cache,target=/opt/vcpkg/downloads,id=vcpkg-downloads-${TARGETAR
 # present, so local builds and the CI compose test-runner rebuild execute the
 # exact same RUN instruction (same layer cache key) with sccache silently off.
 ARG SCCACHE_VERSION=v0.17.0
-RUN case "${TARGETARCH:-amd64}" in \
+RUN case "${TARGETARCH:-arm64}" in \
         arm64) SCCACHE_ARCH=aarch64 ;; \
         *) SCCACHE_ARCH=x86_64 ;; \
     esac && \

@@ -2356,7 +2356,7 @@
          },
          "permissions": {
           "type": "integer",
-          "description": "Bitmask — see Domain::Permission::k* in src/domain/Role.hpp"
+          "description": "Bitmask — see Domain::Permission::k* in src/core/users/domain/Role.hpp"
          },
          "is_default": {
           "type": "boolean",
