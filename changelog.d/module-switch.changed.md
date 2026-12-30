@@ -1,0 +1,1 @@
+A module's master switch is part of `Platform::Feature` (`routes`, `enabled`): one advice answers 404 for a switched-off module instead of a check in every handler. With content off, `/posts/{slug}` and `/uploads/*` now answer the standard JSON 404. The content module stores posts through `PgPostStore`, the same shape as users and billing.

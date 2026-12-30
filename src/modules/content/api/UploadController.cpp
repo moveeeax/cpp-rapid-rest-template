@@ -15,7 +15,6 @@
 
 #include <nlohmann/json.hpp>
 
-#include "modules/content/Enabled.hpp"
 #include "modules/content/app/Uploads.hpp"
 #include "platform/config/Config.hpp"
 #include "platform/http/Guards.hpp"
@@ -27,8 +26,6 @@
 namespace Api {
 
 void UploadController::upload(const HttpRequestPtr& req, std::function<void(const HttpResponsePtr&)>&& callback) {
-    if (!require_content_enabled(callback))
-        return;
     API_REQUIRE_ADMIN(req, callback);
 
     MultiPartParser parser;
@@ -55,8 +52,6 @@ void UploadController::upload(const HttpRequestPtr& req, std::function<void(cons
 }
 
 void UploadController::listUploads(const HttpRequestPtr& req, std::function<void(const HttpResponsePtr&)>&& callback) {
-    if (!require_content_enabled(callback))
-        return;
     API_REQUIRE_ADMIN(req, callback);
     if (!require_storage(callback))
         return;
@@ -78,8 +73,6 @@ void UploadController::listUploads(const HttpRequestPtr& req, std::function<void
 void UploadController::deleteUpload(const HttpRequestPtr& req,
                                     std::function<void(const HttpResponsePtr&)>&& callback,
                                     const std::string& name) {
-    if (!require_content_enabled(callback))
-        return;
     API_REQUIRE_ADMIN(req, callback);
     if (!Content::is_upload_name(name)) {
         callback(ErrorResponse::bad_request("invalid_name", "Expected a single-segment object name"));
@@ -97,10 +90,6 @@ void UploadController::serveUpload(const HttpRequestPtr&,
                                    std::function<void(const HttpResponsePtr&)>&& callback,
                                    const std::string& key) {
     auto no_such_upload = [&] { callback(ErrorResponse::not_found("upload")); };
-    if (!Core::content_enabled()) {
-        no_such_upload();
-        return;
-    }
     const auto type = Content::servable_type(key);
     if (!type || !Storage::is_initialized() || !serves_uploads_locally()) {
         no_such_upload();

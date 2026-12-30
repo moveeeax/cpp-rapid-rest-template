@@ -1,8 +1,8 @@
 /**
  * @file Enabled.hpp
  * @brief The billing module's master switch (BILLING_ENABLED, off by default).
- * @details Routes are statically registered, so handlers consult this per
- *          request and answer 404 while the module is off. Config::get() throws
+ * @details Module.cpp hands it to Platform::Feature: routes are statically
+ *          registered and answer 404 while it is false. Config::get() throws
  *          when uninitialized (tests around Core teardown): that counts as off.
  */
 

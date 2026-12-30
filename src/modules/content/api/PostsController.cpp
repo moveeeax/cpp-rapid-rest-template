@@ -11,10 +11,9 @@
 
 #include <nlohmann/json.hpp>
 
-#include "modules/content/Enabled.hpp"
 #include "modules/content/api/PostRequests.hpp"
 #include "modules/content/app/PostService.hpp"
-#include "modules/content/data/PostRepository.hpp"
+#include "modules/content/data/PgPostStore.hpp"
 #include "platform/http/Guards.hpp"
 #include "platform/http/HandlerSupport.hpp"
 #include "platform/http/RequestUtils.hpp"
@@ -44,22 +43,18 @@ json adjacent_json(const std::optional<Repositories::PostStore::AdjacentRef>& re
 }  // namespace
 
 void PostsController::listPosts(const HttpRequestPtr& req, std::function<void(const HttpResponsePtr&)>&& callback) {
-    if (!require_content_enabled(callback))
-        return;
     API_REQUIRE_ADMIN(req, callback);
     const auto page = parse_page_params(req, /*default_limit=*/50, /*max_limit=*/200);
     const auto filter = parse_admin_list(req);
     with_repo_errors(callback, "listPosts", [&] {
-        Repositories::PostRepository repo;
-        const auto result = post_service(repo).list(filter, page.limit, page.offset);
+        Content::PgPostStore store;
+        const auto result = post_service(store).list(filter, page.limit, page.offset);
         json data = result.items;
         callback(Response::paginated(data, result.total, page.limit, page.offset));
     });
 }
 
 void PostsController::createPost(const HttpRequestPtr& req, std::function<void(const HttpResponsePtr&)>&& callback) {
-    if (!require_content_enabled(callback))
-        return;
     API_REQUIRE_ADMIN(req, callback);
     json body;
     if (!Validation::parse_body(req, body, callback))
@@ -71,8 +66,8 @@ void PostsController::createPost(const HttpRequestPtr& req, std::function<void(c
         return;
     }
     with_repo_errors(callback, "createPost", [&] {
-        Repositories::PostRepository repo;
-        const auto created = post_service(repo).create(input);
+        Content::PgPostStore store;
+        const auto created = post_service(store).create(input);
         callback(Response::created({{"data", json(created)}}));
     });
 }
@@ -80,14 +75,12 @@ void PostsController::createPost(const HttpRequestPtr& req, std::function<void(c
 void PostsController::getPost(const HttpRequestPtr& req,
                               std::function<void(const HttpResponsePtr&)>&& callback,
                               const std::string& id) {
-    if (!require_content_enabled(callback))
-        return;
     API_REQUIRE_ADMIN(req, callback);
     if (!require_valid_uuid(id, callback))
         return;
     with_repo_errors(callback, "getPost", [&] {
-        Repositories::PostRepository repo;
-        const auto post = post_service(repo).get(id);
+        Content::PgPostStore store;
+        const auto post = post_service(store).get(id);
         callback(Response::ok({{"data", json(post)}}));
     });
 }
@@ -95,16 +88,14 @@ void PostsController::getPost(const HttpRequestPtr& req,
 void PostsController::updatePost(const HttpRequestPtr& req,
                                  std::function<void(const HttpResponsePtr&)>&& callback,
                                  const std::string& id) {
-    if (!require_content_enabled(callback))
-        return;
     API_REQUIRE_ADMIN(req, callback);
     if (!require_valid_uuid(id, callback))
         return;
     json body;
     if (!Validation::parse_body(req, body, callback))
         return;
-    Repositories::PostRepository repo;
-    auto posts = post_service(repo);
+    Content::PgPostStore store;
+    auto posts = post_service(store);
     // A missing post is a 404 even when the body is invalid too.
     const auto existing = posts.find_for_update(id);
     if (!existing) {
@@ -126,14 +117,12 @@ void PostsController::updatePost(const HttpRequestPtr& req,
 void PostsController::deletePost(const HttpRequestPtr& req,
                                  std::function<void(const HttpResponsePtr&)>&& callback,
                                  const std::string& id) {
-    if (!require_content_enabled(callback))
-        return;
     API_REQUIRE_ADMIN(req, callback);
     if (!require_valid_uuid(id, callback))
         return;
     with_repo_errors(callback, "deletePost", [&] {
-        Repositories::PostRepository repo;
-        post_service(repo).remove(id);
+        Content::PgPostStore store;
+        post_service(store).remove(id);
         callback(Response::ok({{"message", "Post deleted"}}));
     });
 }
@@ -141,27 +130,23 @@ void PostsController::deletePost(const HttpRequestPtr& req,
 void PostsController::previewToken(const HttpRequestPtr& req,
                                    std::function<void(const HttpResponsePtr&)>&& callback,
                                    const std::string& id) {
-    if (!require_content_enabled(callback))
-        return;
     API_REQUIRE_ADMIN(req, callback);
     if (!require_valid_uuid(id, callback))
         return;
     with_repo_errors(callback, "previewToken", [&] {
-        Repositories::PostRepository repo;
-        const auto link = post_service(repo).preview_link(id);
+        Content::PgPostStore store;
+        const auto link = post_service(store).preview_link(id);
         callback(Response::ok({{"data", {{"url", link.url}, {"expires_at", link.expires_at}}}}));
     });
 }
 
 std::optional<Domain::Post> PostsController::resolve_post(const std::string& slug, const std::string& preview) {
-    Repositories::PostRepository repo;
-    return post_service(repo).resolve(slug, preview);
+    Content::PgPostStore store;
+    return post_service(store).resolve(slug, preview);
 }
 
 void PostsController::publicListPosts(const HttpRequestPtr& req,
                                       std::function<void(const HttpResponsePtr&)>&& callback) {
-    if (!require_content_enabled(callback))
-        return;
     // Hybrid contract: server-side filters + 1-based paging (?page=);
     // facets embedded on demand so the index needs exactly one request per
     // interaction. The RESPONSE envelope is the template's standard paginated
@@ -170,8 +155,8 @@ void PostsController::publicListPosts(const HttpRequestPtr& req,
     const auto query = parse_public_list(req);
 
     with_repo_errors(callback, "publicListPosts", [&] {
-        Repositories::PostRepository repo;
-        const auto page = post_service(repo).published(query.filter, query.limit, query.offset, query.with_facets);
+        Content::PgPostStore store;
+        const auto page = post_service(store).published(query.filter, query.limit, query.offset, query.with_facets);
         json data = page.items;
         json out = {{"data", data}, {"total", page.total}, {"limit", query.limit}, {"offset", query.offset}};
         if (page.facets)
@@ -183,8 +168,6 @@ void PostsController::publicListPosts(const HttpRequestPtr& req,
 void PostsController::publicGetPost(const HttpRequestPtr& req,
                                     std::function<void(const HttpResponsePtr&)>&& callback,
                                     const std::string& slug) {
-    if (!require_content_enabled(callback))
-        return;
     with_repo_errors(callback, "publicGetPost", [&] {
         auto found = resolve_post(slug, req->getParameter("preview"));
         if (!found) {
@@ -193,8 +176,8 @@ void PostsController::publicGetPost(const HttpRequestPtr& req,
         }
         json data = json(*found);
         if (req->getParameter("include").find("adjacent") != std::string::npos) {
-            Repositories::PostRepository repo;
-            const auto [prev, next] = post_service(repo).neighbours(found->id);
+            Content::PgPostStore store;
+            const auto [prev, next] = post_service(store).neighbours(found->id);
             data["adjacent"] = {{"prev", adjacent_json(prev)}, {"next", adjacent_json(next)}};
         }
         callback(Response::ok({{"data", data}}));

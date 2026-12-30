@@ -2,8 +2,7 @@
  * @file BillingController.hpp
  * @brief User-facing billing API: browse packages, top up (PayPal checkout),
  *        capture a return-flow order, and read your own wallet.
- * @details Every handler: module guard (require_billing_enabled) →
- *          API_REQUIRE_PRINCIPAL → parse (BillingRequests) → use case
+ * @details Every handler: API_REQUIRE_PRINCIPAL → parse (BillingRequests) → use case
  *          (app/Checkout, app/PayPalWebhook) → answer. Credit changes go only
  *          through Billing::Wallet, and PayPal is only reached through
  *          Billing::PayPalClient, whose install_for_testing() seam keeps the
@@ -93,15 +92,6 @@ public:
     void paypalWebhook(const HttpRequestPtr& req, std::function<void(const HttpResponsePtr&)>&& callback);
 
 private:
-    /// Gate a billing-module handler: when the module is off
-    /// (BILLING_ENABLED=false, the default) the whole surface answers 404
-    /// instead of a 500 against missing tables/credentials. Kept
-    /// controller-local because Guards.hpp has no generic per-module
-    /// variant. Returns false
-    /// after responding — callers `if (!require_billing_enabled(callback))
-    /// return;`.
-    static bool require_billing_enabled(const std::function<void(const HttpResponsePtr&)>& callback);
-
     // Strips `created_by` (an admin's raw UUID on adjustment rows) before a
     // wallet_entries row is ever handed to an end user — Domain::to_json
     // includes it for internal/admin views, but this endpoint is user-facing.

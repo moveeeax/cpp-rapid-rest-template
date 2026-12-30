@@ -14,7 +14,6 @@
 #include <nlohmann/json.hpp>
 
 #include "core/users/data/UserRepository.hpp"
-#include "modules/billing/Enabled.hpp"
 #include "modules/billing/api/BillingRequests.hpp"
 #include "modules/billing/app/PayPalWebhook.hpp"
 #include "modules/billing/data/BillingRepository.hpp"
@@ -31,8 +30,6 @@ namespace Api {
 
 void BillingController::listPackages(const HttpRequestPtr& req,
                                      std::function<void(const HttpResponsePtr&)>&& callback) {
-    if (!require_billing_enabled(callback))
-        return;
     API_REQUIRE_PRINCIPAL(req, callback, principal);
     with_repo_errors(callback, "billing listPackages", [&] {
         Repositories::PackageRepository repo;
@@ -45,8 +42,6 @@ void BillingController::listPackages(const HttpRequestPtr& req,
 }
 
 void BillingController::getWallet(const HttpRequestPtr& req, std::function<void(const HttpResponsePtr&)>&& callback) {
-    if (!require_billing_enabled(callback))
-        return;
     API_REQUIRE_PRINCIPAL(req, callback, principal);
     const auto page = parse_page_params(req, /*default_limit=*/20, /*max_limit=*/100);
     with_repo_errors(callback, "billing getWallet", [&] {
@@ -61,8 +56,6 @@ void BillingController::getWallet(const HttpRequestPtr& req, std::function<void(
 }
 
 void BillingController::topup(const HttpRequestPtr& req, std::function<void(const HttpResponsePtr&)>&& callback) {
-    if (!require_billing_enabled(callback))
-        return;
     API_REQUIRE_PRINCIPAL(req, callback, principal);
     json body;
     if (!Validation::parse_body(req, body, callback))
@@ -84,8 +77,6 @@ void BillingController::topup(const HttpRequestPtr& req, std::function<void(cons
 }
 
 void BillingController::capture(const HttpRequestPtr& req, std::function<void(const HttpResponsePtr&)>&& callback) {
-    if (!require_billing_enabled(callback))
-        return;
     API_REQUIRE_PRINCIPAL(req, callback, principal);
     json body;
     if (!Validation::parse_body(req, body, callback))
@@ -122,9 +113,6 @@ void BillingController::capture(const HttpRequestPtr& req, std::function<void(co
 
 void BillingController::paypalWebhook(const HttpRequestPtr& req,
                                       std::function<void(const HttpResponsePtr&)>&& callback) {
-    if (!require_billing_enabled(callback))
-        return;
-
     // RAW body, exactly as received: nothing may re-serialize it before the
     // signature has been verified.
     const std::string raw_body(req->body());
@@ -148,13 +136,6 @@ void BillingController::paypalWebhook(const HttpRequestPtr& req,
             callback(ErrorResponse::internal_error());
             return;
     }
-}
-
-bool BillingController::require_billing_enabled(const std::function<void(const HttpResponsePtr&)>& callback) {
-    if (Core::billing_enabled())
-        return true;
-    callback(ErrorResponse::not_found("billing"));
-    return false;
 }
 
 json BillingController::public_wallet_entry(const Domain::WalletEntry& e) {

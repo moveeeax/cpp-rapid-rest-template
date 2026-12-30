@@ -2,9 +2,8 @@
  * @file test_uploads_api.cpp
  * @brief Integration tests for UploadController — admin upload/list/delete
  *        over the local storage backend (storage.backend=local; no MinIO
- *        dependency, the storage layer abstracts it — see Storage.hpp), plus
- *        the Core::content_enabled() module gate shared with
- *        PostsController/ContentPagesController.
+ *        dependency, the storage layer abstracts it — see Storage.hpp), with
+ *        the module switched on.
  *
  * Fixture pattern mirrors test_posts_api.cpp (PostsApiTest): CoreBackedTest
  * with auth.mode=jwt, direct controller invocation (no HTTP layer, no
@@ -217,17 +216,6 @@ TEST_F(UploadsApiTest, UploadRejectsARequestWithNoFilePart) {
     EXPECT_EQ(stored_count(), 0u);
 }
 
-// ── Fixture: content module DISABLED (default) ──────────────────────────────
-class UploadsApiContentDisabledTest : public UploadsApiTest {
-protected:
-    std::string config_file_name() const override { return "uploads_api_content_disabled_test_config.json"; }
-
-    void config_overrides(json& cfg) override {
-        UploadsApiTest::config_overrides(cfg);
-        cfg["content"]["enabled"] = false;
-    }
-};
-
 // ── Admin upload / list / delete roundtrip ──────────────────────────────────
 
 TEST_F(UploadsApiTest, UploadListDeleteRoundtrip) {
@@ -297,29 +285,5 @@ TEST_F(UploadsApiTest, ServeUploadReadsBackStoredBytesOnLocalBackend) {
 }
 
 // ── Module gate ────────────────────────────────────────────────────────────
-
-TEST_F(UploadsApiContentDisabledTest, AllRoutes404WhenContentDisabled) {
-    // The content_enabled() guard is the FIRST check in every handler — same
-    // contract PostsController/ContentPagesController use: it fires before
-    // the admin guard, so even an anonymous request to an admin-only route
-    // gets a uniform 404 instead of a 403 that would reveal the route exists.
-    auto up_resp = call([&](auto cb) {
-        controller.upload(upload_request("pic.png", "image/png", kPngMagic + "payload"), std::move(cb));
-    });
-    EXPECT_EQ(up_resp->statusCode(), k404NotFound);
-
-    auto list_resp = call([&](auto cb) { controller.listUploads(TestHelpers::make_request(Get), std::move(cb)); });
-    EXPECT_EQ(list_resp->statusCode(), k404NotFound);
-
-    auto del_resp = call(
-        [&](auto cb) { controller.deleteUpload(TestHelpers::make_request(Delete), std::move(cb), "whatever.png"); });
-    EXPECT_EQ(del_resp->statusCode(), k404NotFound);
-
-    // The public serving route is gated too — nothing is reachable while the
-    // module is off, not even a previously-stored object.
-    auto serve_resp =
-        call([&](auto cb) { controller.serveUpload(TestHelpers::make_request(Get), std::move(cb), "posts/x.png"); });
-    EXPECT_EQ(serve_resp->statusCode(), k404NotFound);
-}
 
 }  // namespace

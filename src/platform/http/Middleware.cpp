@@ -30,6 +30,7 @@
 #include <spdlog/spdlog.h>
 
 #include "platform/config/Config.hpp"
+#include "platform/http/FeatureSwitch.hpp"
 #include "platform/http/RequestUtils.hpp"
 #include "platform/observability/Observability.hpp"
 #include "platform/observability/Trace.hpp"
@@ -480,6 +481,17 @@ void register_idempotency() {
         return short_circuit(req, resp);
     });
     drogon::app().registerPostHandlingAdvice(&Security::Idempotency::post_handle);
+}
+
+void register_feature_switches(const std::vector<Platform::Feature>& features) {
+    drogon::app().registerSyncAdvice([&features](const drogon::HttpRequestPtr& req) -> drogon::HttpResponsePtr {
+        if (req->method() == drogon::Options)
+            return {};  // the CORS preflight is answered further down
+        const char* off = disabled_feature(features, req->path());
+        if (!off)
+            return {};
+        return short_circuit(req, ErrorResponse::not_found(off));
+    });
 }
 
 void register_content_type_check() {

@@ -97,6 +97,12 @@ class ModuleRemoval(GateCase):
 class SourceGates(GateCase):
     PATHS = ("src", "docs/openapi.yaml")
 
+    def test_a_route_outside_the_module_switch_is_caught(self):
+        self.assert_bites(source.routes, self.PATHS,
+                          lambda tree: edit(tree, "src/modules/billing/Module.cpp", r"/api/v1/admin/billing/\*",
+                                            "/api/v1/admin/nothing/*"),
+                          "billing: route /api/v1/admin/billing/payments")
+
     def test_undocumented_route(self):
         self.assert_bites(
             source.openapi_drift, self.PATHS,

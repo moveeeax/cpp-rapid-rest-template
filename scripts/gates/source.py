@@ -71,14 +71,43 @@ def openapi_drift(root):
     return "✓ OpenAPI spec is in sync with the controllers (%d operations)" % len(spec)
 
 
+# Routes that stay up while their module is off.
+ALWAYS_ON = {"/sitemap.xml"}
+
+
+def _switched_routes(root):
+    """A module with a master switch lists every route of its controllers in Platform::Feature."""
+    problems = []
+    for switch in sorted((root / "src/modules").glob("*/Enabled.hpp")):
+        module = switch.parent
+        source = read(module / "Module.cpp")
+        listed = re.search(r'\.routes\s*=\s*((?:"[^"]*"\s*)+)', source)
+        if not listed or ".enabled" not in source:
+            problems.append("%s: has Enabled.hpp, but Module.cpp sets no .routes and .enabled" % module.name)
+            continue
+        patterns = "".join(re.findall(r'"([^"]*)"', listed.group(1))).split(",")
+        for header in sorted(module.rglob("*Controller.hpp")):
+            text = read(header)
+            paths = [path for path, _ in ROUTE_MACRO.findall(text)] + [p + "{1}" for p, _ in REGEX_ROUTE.findall(text)]
+            for path in paths:
+                covered = any(path.startswith(p[:-1]) if p.endswith("*") else path == p for p in patterns)
+                if not covered and path not in ALWAYS_ON:
+                    problems.append("%s: route %s answers while the module is off (add it to .routes)"
+                                    % (module.name, path))
+    return problems
+
+
 def routes(root):
-    """Every /api route is versioned."""
+    """Every /api route is versioned; a module switch covers the module's routes."""
     declared = _declared(root)
     unversioned = sorted({p for _, p in declared if p.startswith("/api/") and not re.match(r"/api/v[0-9]+/", p)})
     if unversioned:
         raise GateError("UNVERSIONED API route(s) — must be /api/v<N>/... (see docs/adr/0006-api-versioning.md):\n"
                         + indented(unversioned))
-    return "✓ routes: %d declared, all /api routes versioned" % len(declared)
+    open_while_off = _switched_routes(root)
+    if open_while_off:
+        raise GateError("switched-off modules would still serve routes:\n" + indented(open_while_off))
+    return "✓ routes: %d declared, /api routes versioned, module switches cover theirs" % len(declared)
 
 
 def test_buckets(root):

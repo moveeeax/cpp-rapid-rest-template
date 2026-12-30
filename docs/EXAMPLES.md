@@ -11,11 +11,11 @@ Posts and uploads, off by default (`CONTENT_ENABLED=false`).
 | Layer | File under `src/modules/content/` |
 | --- | --- |
 | Feature description | `Module.cpp` |
-| Module switch | `Enabled.hpp` |
+| Module switch | `Enabled.hpp`, `.routes` in `Module.cpp` |
 | Routes and handlers | `api/PostsController.{hpp,cpp}` |
 | Request parsing | `api/PostRequests.{hpp,cpp}` |
 | Rules | `app/PostService.{hpp,cpp}` |
-| Storage interface | `data/PostStore.hpp` |
+| Storage interface | `data/PostStore.hpp`, `data/PgPostStore.{hpp,cpp}` |
 | SQL | `data/PostRepository.{hpp,cpp}` (`CrudBase`, `translate_sql`, `throw_on`) |
 | Type | `domain/Post.hpp` |
 
