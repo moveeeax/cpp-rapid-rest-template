@@ -55,7 +55,7 @@ std::optional<AuthPrincipal> Authenticator::verify_jwt(const std::string& token,
     // access TTL (7d vs 15m) and is only revocation-checked on /refresh,
     // so accepting it here would bypass both. We reject typ=="refresh"
     // rather than require typ=="access" so typ-less third-party access
-    // tokens (and make-jwt.sh) keep working.
+    // tokens keep working.
     if (claims.value("typ", "") == "refresh") {
         err = "wrong_token_type";
         return std::nullopt;
@@ -110,10 +110,6 @@ std::optional<AuthPrincipal> Authenticator::verify_jwt(const std::string& token,
     if (claims.contains(config_.jwt_scopes_claim)) {
         p.scopes = extract_string_array(claims[config_.jwt_scopes_claim]);
     }
-    // Optional — most tokens have no "org" claim at all and that is fine
-    // (see the field comment on AuthPrincipal::org); verify_jwt never
-    // requires it, so pre-orgs tokens keep working unchanged.
-    p.org = claims.value("org", "");
     // All claim reads above are done — safe to steal the parsed JSON
     // instead of deep-copying it into the principal.
     p.raw_claims = std::move(*claims_opt);
@@ -180,7 +176,7 @@ AuthConfig load_config_from_global() {
     // HS256 key is brute-forceable offline → token forgery → full admin. The
     // same master secret derives the email-link token keys (Tokens.hpp), so this
     // guards both surfaces. 32 bytes matches the HMAC-SHA256 output size and the
-    // prod-check.sh threshold (which is opt-in and didn't cover this path).
+    // prod-check threshold (which is opt-in and didn't cover this path).
     if (cfg.mode == AuthMode::Jwt && cfg.jwt_secret.size() < 32) {
         throw std::runtime_error("auth.mode=jwt but JWT_SECRET is shorter than 32 chars — use a strong random secret");
     }

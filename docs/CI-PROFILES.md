@@ -31,10 +31,10 @@ here was learned the expensive way on downstream forks of this template.
   `secret-scan`, `openapi-drift`, `helm-charts`) stay unconditional — they
   cost seconds and scoping them would buy nothing.
 - **`gate-selftest` is self-scoped + nightly.** Per-PR it runs
-  `scripts/check-selftest.sh` only when the diff touches `scripts/`,
+  the gate tests only when the diff touches `scripts/`,
   `.github/workflows/` or `helm/` (where gate mutations live); the daily
   unconditional backstop is `.github/workflows/gates-nightly.yml`
-  (cron + `workflow_dispatch`: check-selftest.sh + check-module-deps.sh),
+  (cron + `workflow_dispatch`: the gate tests and the fast gates),
   so gate rot is caught within a day even when nobody touches the gates.
 - **Three cache layers.** `cache-from` lists `type=gha` plus
   `ghcr.io/<repo>/builder:cache`. The gha cache is evicted aggressively

@@ -2,7 +2,7 @@
  * @file Endpoints.hpp
  * @brief Endpoint registry — the single source of truth for routes.
  * @details `docs/openapi.yaml` is checked against this list in CI via
- *          scripts/check-openapi-drift.sh; `--print-routes` prints it.
+ *          the openapi-drift gate; `--print-routes` prints it.
  *          Add a line here for every new ADD_METHOD_TO.
  */
 

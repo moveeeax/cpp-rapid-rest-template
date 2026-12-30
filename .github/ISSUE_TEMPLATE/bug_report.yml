@@ -24,9 +24,8 @@ body:
       description: The exact commands, from a clean clone where possible.
       placeholder: |
         1. git clone ... && cd ...
-        2. ./scripts/init-project.sh my-svc docker.io/me
-        3. make quickstart
-        4. ...
+        2. make quickstart
+        3. ...
       render: shell
     validations:
       required: true

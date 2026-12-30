@@ -15,7 +15,7 @@
 replicaCount: 2
 
 image:
-  repository: your-registry/your-project-frontend   # init-project.sh rewrites this
+  repository: your-registry/your-project-frontend
   tag: latest
   pullPolicy: Always
 

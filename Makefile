@@ -40,10 +40,10 @@ ENV     := --env-file docker/.env
         watch coverage \
         logs logs-pretty logs-worker tail-trace ps health routes doctor env-check prod-check \
         psql redis-cli redis-flush migrate migrate-local migrate-status migrate-reset seed \
-        new-endpoint new-migration ci-local helm-lint \
-        bench bench-all image push \
+        ci-local helm-lint \
+        image push \
         fmt lint-format lint-format-fix lint tidy lint-openapi \
-        smoke jwt dev-token clean clean-logs clean-docs clean-build dist-clean \
+        clean clean-logs clean-docs clean-build dist-clean \
         help
 
 # ── Startup targets ──────────────────────────────────────────────
@@ -212,18 +212,13 @@ fmt: lint-format-fix  ## Shorthand: rewrite all source files with clang-format
 lint: lint-format  ## Shorthand: check formatting compliance
 
 lint-openapi:      ## Run spectral lint over docs/openapi.yaml
-	@./scripts/lint-openapi.sh
+	@python3 scripts/gates lint-openapi
 
 ci-local:          ## Reproduce CI locally: format check + drift + spectral + tidy + tests
 	@echo "==> [1/6] clang-format check"
 	@$(MAKE) --no-print-directory lint-format
-	@echo "==> [2/6] OpenAPI drift + routes + buckets + version + nginx sync + module deps"
-	@./scripts/check-openapi-drift.sh
-	@./scripts/check-routes-registered.sh
-	@./scripts/check-test-buckets.sh
-	@./scripts/check-version-sync.sh
-	@./scripts/check-frontend-nginx-sync.sh
-	@./scripts/check-module-deps.sh
+	@echo "==> [2/6] repository gates"
+	@python3 scripts/gates
 	@echo "==> [3/6] helm render validate"
 	@$(MAKE) --no-print-directory helm-validate
 	@echo "==> [4/6] spectral lint"
@@ -247,7 +242,7 @@ helm-lint:         ## helm lint + helm template render for both charts
 	@echo "==> helm-lint: all charts pass"
 
 helm-validate:     ## Render the cpp-env umbrella + assert deploy-path invariants (port/host/mail)
-	@./scripts/check-helm-render.sh
+	@python3 scripts/gates helm-render
 
 tidy:              ## Run clang-tidy via the builder image (CI-parity)
 	@echo "Running clang-tidy inside the builder image (may take a few minutes)..."
@@ -431,7 +426,6 @@ doctor:            ## Sanity-check the local toolchain
 	@printf 'clang-tidy:  ' ; command -v clang-tidy >/dev/null && clang-tidy --version | head -1 || echo "(optional, Docker fallback)"
 	@printf 'jq:          ' ; command -v jq         >/dev/null && jq --version            || echo "(optional, used by logs-pretty)"
 	@printf 'gcovr:       ' ; command -v gcovr      >/dev/null && gcovr --version | head -1 || echo '(optional, used by make coverage)'
-	@printf 'wrk:         ' ; command -v wrk        >/dev/null && wrk --version 2>&1 | head -1 || echo '(optional, used by make bench)'
 	@printf 'watchexec:   ' ; command -v watchexec  >/dev/null && watchexec --version | head -1 || echo '(optional, used by make watch)'
 	@printf 'VCPKG_ROOT:  ' ; if [ -n "$${VCPKG_ROOT:-}" ]; then echo "$$VCPKG_ROOT"; else echo "(optional, required only for build-local)"; fi
 
@@ -467,37 +461,10 @@ migrate-reset:     ## DESTRUCTIVE: drop the appdb schema and re-apply all migrat
 	$(MAKE) migrate
 
 prod-check:        ## Validate production config + env semantics (auth on, fail-closed, secrets)
-	@./scripts/prod-check.sh config/config.production.json
+	@python3 scripts/gates prod-check
 
 env-check:         ## Verify required env vars referenced in config/config.json are set
-	@./scripts/env-check.sh $(or $(CONFIG),config/config.json)
-
-new-endpoint:      ## Scaffold a controller: make new-endpoint NAME=Orders METHOD=Get PATH=/api/orders [WITH_TEST=1] [PATCH_OPENAPI=1]
-	@if [ -z "$(NAME)" ] || [ -z "$(METHOD)" ] || [ -z "$(PATH_)" ]; then \
-		echo "Usage: make new-endpoint NAME=OrdersController METHOD=Get PATH_=/api/orders [WITH_TEST=1] [PATCH_OPENAPI=1]"; \
-		echo "(uses PATH_ instead of PATH because Make's PATH is the shell PATH)"; \
-		exit 1; \
-	fi
-	./scripts/new-endpoint.sh \
-		$(if $(WITH_TEST),--with-test) \
-		$(if $(PATCH_OPENAPI),--patch-openapi) \
-		$(NAME) $(METHOD) $(PATH_)
-
-new-migration:     ## Generate the next migrations/NNN_<slug>.sql: make new-migration SLUG=add_users
-	@if [ -z "$(SLUG)" ]; then echo "Usage: make new-migration SLUG=<short_description>"; exit 1; fi
-	./scripts/new-migration.sh $(SLUG)
-
-new-resource:      ## Scaffold a full CRUD resource: make new-resource ENTITY=Product
-	@if [ -z "$(ENTITY)" ]; then echo "Usage: make new-resource ENTITY=Product   (singular PascalCase)"; exit 1; fi
-	./scripts/new-resource.sh $(ENTITY)
-
-new-job:           ## Scaffold a background-job handler: make new-job TYPE=reindex [HANDLER=ReindexJob]
-	@if [ -z "$(TYPE)" ]; then echo "Usage: make new-job TYPE=reindex [HANDLER=ReindexJob]"; exit 1; fi
-	./scripts/new-job.sh $(TYPE) $(HANDLER)
-
-init:              ## Rebrand the template for your fork: make init NAME=my-service [REGISTRY=docker.io/myorg]
-	@if [ -z "$(NAME)" ]; then echo "Usage: make init NAME=my-service [REGISTRY=docker.io/myorg]"; exit 1; fi
-	./scripts/init-project.sh $(NAME) $(REGISTRY)
+	@python3 scripts/gates env-check $(CONFIG)
 
 seed:              ## Apply optional seed fixtures from migrations/seeds/*.sql (idempotent at your risk)
 	@if ! ls migrations/seeds/*.sql >/dev/null 2>&1; then \
@@ -509,12 +476,6 @@ seed:              ## Apply optional seed fixtures from migrations/seeds/*.sql (
 	done
 
 # ── Benchmark targets ────────────────────────────────────────────
-
-bench:             ## Run benchmark with a preset: make bench P=baseline E=/api/v1/jobs
-	./scripts/bench.sh $(or $(P),baseline) $(or $(E),/api/v1/jobs)
-
-bench-all:         ## Run all benchmark presets against an endpoint: make bench-all E=/api/v1/jobs
-	./scripts/bench.sh all $(or $(E),/api/v1/jobs)
 
 # ── Image targets ───────────────────────────────────────────────
 
@@ -536,28 +497,6 @@ push:              ## Push Docker images to registry
 	docker push $(IMAGE)-worker:latest
 
 # ── Auth / smoke dev helpers ─────────────────────────────────────
-
-jwt:               ## Print a test HS256 JWT to stdout (SECRET=… ROLES=admin,viewer EXP=3600)
-	@./scripts/make-jwt.sh $(if $(SECRET),--secret $(SECRET)) \
-		$(if $(ROLES),--roles $(ROLES)) \
-		$(if $(SUB),--sub $(SUB)) \
-		$(if $(EXP),--exp $(EXP))
-
-dev-token:         ## Mint a JWT and stash it in .dev-token (gitignored). smoke.sh picks it up via TOKEN env.
-	@./scripts/make-jwt.sh $(if $(SECRET),--secret $(SECRET)) \
-		$(if $(ROLES),--roles $(ROLES)) \
-		$(if $(SUB),--sub $(SUB)) \
-		$(if $(EXP),--exp $(EXP)) \
-		> .dev-token
-	@chmod 600 .dev-token
-	@echo "==> wrote .dev-token (use: TOKEN=\$$(cat .dev-token) make smoke)"
-
-smoke:             ## curl the running stack through a sample of endpoints
-	@if [ -z "$${TOKEN:-}" ] && [ -f .dev-token ]; then \
-		TOKEN=$$(cat .dev-token) ./scripts/smoke.sh ; \
-	else \
-		./scripts/smoke.sh ; \
-	fi
 
 # ── Frontend (React SPA in frontend/) ────────────────────────────
 
@@ -611,7 +550,7 @@ clean-docs:        ## Remove generated Doxygen output (docs/html, docs/latex, do
 clean: clean-build clean-logs clean-docs  ## Remove build/, logs (except .gitkeep), and Doxygen output
 
 dist-clean: clean  ## clean + drop vcpkg_installed and coverage report
-	rm -rf vcpkg_installed coverage .dev-token
+	rm -rf vcpkg_installed coverage
 
 # ── Help ─────────────────────────────────────────────────────────
 

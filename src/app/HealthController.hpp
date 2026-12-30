@@ -7,7 +7,7 @@
  * (compiled once into app_core; ADR 0003 as amended 2026-08-22). The route
  * macros (ADD_METHOD_TO) must stay in this header: Drogon's METHOD_LIST
  * registration is part of the class definition, and
- * scripts/check-routes-registered.sh greps the *Controller.hpp headers for them.
+ * The routes gate (scripts/gates) greps the *Controller.hpp headers for them.
  */
 
 #pragma once
@@ -19,7 +19,7 @@
 
 #include <nlohmann/json_fwd.hpp>
 
-// kept here because check-module-deps.sh's CORE_HPP_ALLOWED lists only this header; the body file receives it
+// kept here because the module-deps gate's CORE_HPP_ALLOWED lists only this header; the body file receives it
 // transitively.
 #include "app/Core.hpp"
 

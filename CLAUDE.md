@@ -4,70 +4,42 @@ C++20 REST service template: Drogon + PostgreSQL + Redis, vcpkg/CMake,
 React SPA in `frontend/`, Helm charts in `helm/`. `docs/INDEX.md` is the
 map of all documentation; `docs/CONVENTIONS.md` is the pattern reference.
 
-## Prime directive: scaffold, don't hand-roll
+## Adding things
 
-- Full CRUD resource: `./scripts/new-resource.sh Name` — migration + DTO +
-  repository + controller + registry row + OpenAPI block + integration test.
-  `--owned` = per-user rows; `--org-scoped` = per-tenant rows (requires the
-  orgs kit below).
-- Multi-tenancy starter (one-shot, NOT a runtime flag): `./scripts/add-orgs.sh`
-  — installs src/core/users/tenancy/, org guards, orgs API + migration + tests
-  (docs/ORGS.md). Also available at bootstrap: `init-project.sh --with-orgs`.
-- Fork bootstrap: `./scripts/init-project.sh <name> [registry] [domain]` —
-  `--no-demo` strips reference material; `--minimal` additionally runs
-  `./scripts/remove-content-module.sh` (one-shot removal of the content
-  module — posts/uploads/sitemap — via `init-project:content:*` marker
-  blocks + pattern edits, gates stay green; REMOVING-THE-DEMO.md). When
-  cutting content-module code into a shared file, keep it inside those
-  markers. init-project's self-verification skips docs/superpowers/
-  (historical archives keep pre-rename tokens verbatim).
-- Single endpoint: `./scripts/new-endpoint.sh FooController Get /api/v1/foo
-  [--with-test] [--patch-openapi]`
-- Background job: `./scripts/new-job.sh <type>`
-- Feature module (config flag + `Core::<name>_enabled()` + compose/helm/docs
-  wiring): `./scripts/new-module.sh <name>`
-- Migration: `make new-migration SLUG=<slug>`
-- React page: `./scripts/new-react-page.sh`
+There are no code generators. Copy the closest existing feature
+(`src/modules/content/` is the worked CRUD example) and follow
+`docs/CONVENTIONS.md`; the gates below catch a missed registry.
+
+- Migration: `migrations/NNN_<slug>.sql`, the next free number, idempotent.
 - Changelog entry: drop a fragment `changelog.d/<topic>.<type>.md` (type ∈
   added|changed|fixed|removed|security; bullet text WITHOUT the leading
   `- `, format: `changelog.d/README.md`) — parallel-safe, two PRs never
   conflict; editing `[Unreleased]` directly stays legal.
-  `./scripts/assemble-changelog.sh --check` gates fragment FORMAT in CI
-  (fragments themselves are optional).
-- Release: `./scripts/release.sh <ver>` — folds `changelog.d/` fragments
-  into `[Unreleased]` (assemble-changelog.sh), retitles it to
+  CI gates fragment FORMAT (fragments themselves are optional).
+- Release: `python3 scripts/gates release <ver>` — folds `changelog.d/` fragments
+  into `[Unreleased]`, retitles it to
   `## [<ver>] — date` with a fresh empty `[Unreleased]` on top (a heading
   retitled by hand is accepted too), then bumps every other version point
-  in one command (CMakeLists + 9 helm tag pins + 4 Chart.yaml appVersions +
-  `.template-version`); commits nothing (CONTRIBUTING.md "Release")
-- Fork→template sync: `./scripts/sync-upstream.sh` — run IN a fork; pulls
-  template fixes by three-way patching between release tarballs (base =
-  `.template-version` stamp), so degit forks without shared git history get
-  conflict markers instead of silent overwrites. In a fork, `project.env`
-  `TEMPLATE_FORK=1` makes release.sh/check-version-sync leave the stamp to
-  the sync script (docs/UPSTREAM.md).
-
-The generators encode the invariants below — their output passes the CI
-gates by construction. Hand-rolled versions usually don't.
-
+  in one command (CMakeLists + 9 helm tag pins + 4 Chart.yaml appVersions);
+  commits nothing (CONTRIBUTING.md "Release")
 ## Invariants the CI gates enforce
 
 1. **Route triple-sync:** every `ADD_METHOD_TO` in a controller must also
    appear in `Api::get_endpoints()` (`src/app/Endpoints.hpp`) **and** in
-   `docs/openapi.yaml`. `scripts/check-openapi-drift.sh` and
-   `scripts/check-routes-registered.sh` fail CI on any mismatch. Response
+   `docs/openapi.yaml`. The `openapi-drift` and
+   `routes` gates fail CI on any mismatch. Response
    BODIES are checked too: the e2e bucket validates real responses against
    the spec's schemas (`tests/e2e/openapi_check.hpp`, subset validator).
    It reads `tests/e2e/openapi.gen.json` — a committed conversion of
    `docs/openapi.yaml`; after editing the spec run
-   `./scripts/gen-openapi-json.sh` and commit both, or the e2e test
+   `python3 scripts/gates openapi-json` and commit both, or the e2e test
    `OpenApiSpec.GenJsonIsFreshAndLoadable` fails on the stale hash stamp.
 2. **API versioning (ADR 0006):** business routes live under `/api/v1`;
-   `new-endpoint.sh` rejects unversioned paths. Probe routes (`/healthz`,
+   Probe routes (`/healthz`,
    `/ready`, `/health`, `/metrics`) stay unversioned.
 3. **Source layout (ADR 0003, amended 2026-08-22):** leaf utilities, domain
-   structs and ALL template code stay header-only in `.hpp`; modules past
-   the `scripts/bench-incremental.sh` threshold get their non-template
+   structs and ALL template code stay header-only in `.hpp`; heavy modules
+   get their non-template
    bodies de-inlined into a paired `.cpp` compiled ONCE into the `app_core`
    STATIC library (CMake picks up any `src/**/*.cpp` via GLOB — no CMake
    edit needed; billing is de-inlined, more modules follow by measured
@@ -75,7 +47,7 @@ gates by construction. Hand-rolled versions usually don't.
    controller `.hpp` — the route gates grep only headers.
 4. **One error shape:** `{error, status, message, ...}` everywhere — use
    `ErrorResponse::*` / `Api::Validation::*`, never hand-rolled error JSON.
-5. **Test buckets by directory** (`scripts/check-test-buckets.sh`):
+5. **Test buckets by directory** (`test-buckets` gate):
    `tests/unit` (no services), `tests/integration` (real Postgres/Redis),
    `tests/api` (controller via `TestHelpers::make_request`), `tests/e2e`
    (real HTTP server, separate binary).
@@ -86,22 +58,22 @@ gates by construction. Hand-rolled versions usually don't.
    placeholders, env overrides everything (`docs/CONFIG.md` is the full
    table). gitleaks gates CI; `make prod-check` gates the prod profile.
    Helm credential defaults stay EMPTY (deploys pass them via `--set`;
-   `scripts/check-helm-render.sh` asserts no tracked overlay renders a
+   the `helm-render` gate asserts no tracked overlay renders a
    non-empty credential Secret). In `.gitleaks.toml` the `[extend]
    useDefault` block is load-bearing — without it gitleaks v8 scans with
    zero rules; allowlist by VALUE regex, never by path.
-8. **Module dependency DAG** (`scripts/check-module-deps.sh`): every
+8. **Module dependency DAG** (`module-deps` gate): every
    cross-directory `#include` in `src/` must be an edge declared in
    `docs/adr/0008-feature-layout.md`. Hard rules: `utils/` includes only `utils/`;
    `app/Core.hpp` (the composition root) is included ONLY by
    `src/app/main.cpp`, `src/app/worker_main.cpp`, `src/app/HealthController.hpp`
    and its own body file `src/app/Core.cpp`
    — for `Core::<module>_enabled()` / `Core::is_shutting_down()` include
-   the tiny `core/Modules.hpp`; `webhooks` never includes `email` (shared
+   the tiny `modules/<name>/Enabled.hpp` or `platform/lifecycle/Shutdown.hpp`; `webhooks` never includes `email` (shared
    curl bootstrap lives in `platform/utils/CurlInit.hpp`). `app/Api.hpp` is included
    only by binary entry points (app/main.cpp, tests/e2e) — tests include the
    specific controller header they exercise.
-9. **Config key sync** (`scripts/check-config-sync.sh`): every
+9. **Config key sync** (`config-sync` gate): every
    `cfg.get<T>("json.path", "ENV", default)` read in `src/` must have its
    json path in `config/config.json` AND `config/config.sample.json` (as a
    `${ENV:-default}` placeholder matching the code default) and its ENV
@@ -117,17 +89,12 @@ gates by construction. Hand-rolled versions usually don't.
 
 1. `make fmt` — clang-format in place (refuses to run unless clang-format
    is major 17, the CI pin; fix: `pip install clang-format==17.0.6`)
-2. `./scripts/check-openapi-drift.sh && ./scripts/check-routes-registered.sh
-   && ./scripts/check-test-buckets.sh && ./scripts/check-version-sync.sh
-   && ./scripts/check-frontend-nginx-sync.sh && ./scripts/check-module-deps.sh
-   && ./scripts/check-config-sync.sh && ./scripts/assemble-changelog.sh --check`
-   — seconds, no build.
-   Touched a `check-*` script (or assemble-changelog.sh)? Also run
-   `./scripts/check-selftest.sh` —
-   plants 20 breakages and requires every gate to catch and name them
-   (needs helm+yq; in CI `gate-selftest` self-scopes to diffs touching
-   `scripts/`, `helm/` or `.github/workflows/`, with a nightly
-   unconditional backstop in `.github/workflows/gates-nightly.yml`)
+2. `python3 scripts/gates` — every fast gate, seconds, no build. One at a
+   time: `python3 scripts/gates --help`. Touched `scripts/gates/`? Also run
+   `python3 -m unittest discover -s scripts/gates` (needs helm and PyYAML; in
+   CI `gate-selftest` self-scopes to diffs touching `scripts/`, `helm/` or
+   `.github/workflows/`, with a nightly backstop in
+   `.github/workflows/gates-nightly.yml`)
 3. `make lint-openapi` — spectral over `docs/openapi.yaml`
 4. `make test` — rebuild (docker layer cache) + full suite, ~2 min warm;
    what CI runs. `make test-quick` is an honest alias for it. `make
@@ -160,11 +127,6 @@ gates-nightly.yml re-downloads the pinned files and fails on pin/hash drift.
 (`tests/fuzz/`, standalone Clang build — no vcpkg/app_core; keep those
 parser TUs std-only, see docs/TESTING.md "Fuzzing").
 
-An opt-in rendered-artifact gate for forks that render documents ships as
-`scripts/check-artifact.py` + `scripts/render-artifacts.sh` + a mandatory
-selftest (`scripts/check-artifact-selftest.sh`) — not wired into this repo's
-CI; the fork enables it per `docs/RENDER-GATE.md`.
-
 ## Don'ts
 
 - Don't edit the `builtin-baseline` in `vcpkg.json` or `ARG VCPKG_REF` in
@@ -174,11 +136,9 @@ CI; the fork enables it per `docs/RENDER-GATE.md`.
 - Don't bump `version` in `vcpkg.json` — the Dockerfile keys the whole
   dependency-install layer on that manifest, so touching it rebuilds ~29
   packages and blows CI timeouts. The release version lives in
-  `CMakeLists.txt` `project(VERSION …)`, the helm image-tag pins, the
-  `Chart.yaml` appVersions and the `.template-version` stamp (template repo
-  only — a fork's stamp is owned by `sync-upstream.sh`), and must match the
-  newest CHANGELOG heading
-  (`scripts/check-version-sync.sh` gates all of them; `scripts/release.sh`
+  `CMakeLists.txt` `project(VERSION …)`, the helm image-tag pins and the
+  `Chart.yaml` appVersions, and must match the newest CHANGELOG heading
+  (the `versions` gate covers all of them; `gates release`
   bumps all of them).
 - Don't change the error-response shape without updating `docs/openapi.yaml`.
 - Don't accumulate with a self-referencing upsert through
@@ -201,5 +161,5 @@ CI; the fork enables it per `docs/RENDER-GATE.md`.
 
 ## Self-maintenance
 
-When a PR adds or changes a CI gate, scaffolding script, or invariant,
+When a PR adds or changes a CI gate, script, or invariant,
 update this file in the same PR.

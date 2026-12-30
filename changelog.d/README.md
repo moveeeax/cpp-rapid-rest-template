@@ -21,13 +21,13 @@ Example — `changelog.d/wallet-topup.added.md`:
     PayPal checkout top-ups credited to the append-only wallet ledger
     (`src/modules/billing/data/Wallet.hpp`), idempotent under webhook redelivery.
 
-At release time `scripts/release.sh` (or a manual
-`./scripts/assemble-changelog.sh`) folds every fragment into
+At release time `python3 scripts/gates release` (or
+`python3 scripts/gates assemble`) folds every fragment into
 `## [Unreleased]` — creating the `### Added` / `### Changed` / …
 subsections in Keep-a-Changelog order when missing — and deletes the
 consumed files; the deletions are committed with the release.
 
-`./scripts/assemble-changelog.sh --check` validates fragment format
+`python3 scripts/gates changelog` validates fragment format
 without touching anything; CI runs it in the quick gate job. Fragments are
 OPTIONAL: editing `[Unreleased]` directly remains legal (a fragment is
 preferred because it cannot conflict). This README is ignored by the

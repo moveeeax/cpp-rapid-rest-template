@@ -3,9 +3,9 @@
 #
 # Snapshot of the live `stage` release (ns env-stage) taken with
 # `helm get values stage -n env-stage`. Credentials are NOT in this file (and
-# never will be — check-helm-render.sh asserts it renders no non-empty
+# never will be — the helm-render gate asserts it renders no non-empty
 # credential): chart defaults are empty, so stage takes throwaway secrets via
-# --set at deploy, exactly like scripts/deploy-demo.sh generates for demo.
+# --set at deploy, as values-demo.yaml shows.
 #
 # Deploy:
 #   helm dependency build ./helm/cpp-env

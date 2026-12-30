@@ -34,8 +34,8 @@ repos:
     hooks:
       - id: openapi-drift
         name: OpenAPI spec is in sync with Api::get_endpoints()
-        entry: scripts/check-openapi-drift.sh
-        language: script
+        entry: python3 scripts/gates openapi-drift
+        language: system
         # Only run when the spec or the endpoint registry changes — avoids
         # forcing the check on every unrelated edit.
         files: '^(docs/openapi\.yaml|src/app/Endpoints\.hpp)$'
@@ -46,7 +46,7 @@ repos:
         # Best-effort: skips silently if neither npx nor docker is available
         # (e.g. minimal CI image), so contributors without Node aren't blocked.
         # Local rule overrides live in .spectral.yaml.
-        entry: scripts/lint-openapi.sh
-        language: script
+        entry: python3 scripts/gates lint-openapi
+        language: system
         files: '^docs/openapi\.yaml$'
         pass_filenames: false

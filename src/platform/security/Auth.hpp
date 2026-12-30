@@ -71,12 +71,6 @@ struct AuthPrincipal {
     std::string subject;
     std::vector<std::string> roles;
     std::vector<std::string> scopes;
-    // Active organization, from the access token's OPTIONAL "org" claim.
-    // Empty when the claim is absent (a pre-multi-tenancy token, or a user in
-    // 0/>1 orgs at mint time). Only consumed once the orgs starter kit is
-    // installed (scripts/add-orgs.sh): Tenancy::org_context_of() treats an
-    // empty value as fail-closed "no org access", never "unscoped access".
-    std::string org;
     json raw_claims;
 };
 

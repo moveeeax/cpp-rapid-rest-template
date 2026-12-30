@@ -9,14 +9,7 @@ want a worked example.
 
 ## Generating a new migration
 
-```bash
-./scripts/new-migration.sh add_users_table            # or: make new-migration SLUG=add_users_table
-# ==> Created migrations/009_add_users_table.sql      # next free NNN after the shipped 000–008
-```
-
-The script picks the next free `NNN`, slugifies the description, and writes a
-commented skeleton (`--table <name>` emits ready-to-run `CREATE TABLE` DDL for
-the `new-resource.sh` stub shape instead). Do **not** add `BEGIN`/`COMMIT`
+Create `migrations/NNN_<slug>.sql` with the next free number. Do **not** add `BEGIN`/`COMMIT`
 yourself: the runner already wraps each file in a single transaction (under an
 advisory lock) together with the `schema_migrations` bookkeeping, and an
 embedded `COMMIT` would end that transaction early. A statement that cannot

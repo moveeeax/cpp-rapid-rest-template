@@ -23,15 +23,14 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Install helm + yq
-        run: |
-          curl -fsSL https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash
-          sudo curl -fsSL -o /usr/local/bin/yq https://github.com/mikefarah/yq/releases/download/v4.44.6/yq_linux_arm64
-          sudo chmod +x /usr/local/bin/yq
-      - name: Gate selftest (20 planted breakages must be caught)
-        run: ./scripts/check-selftest.sh
-      - name: Module dependency DAG gate
-        run: ./scripts/check-module-deps.sh
+      - name: Install helm
+        run: curl -fsSL https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash
+      - name: PyYAML
+        run: python3 -c 'import yaml' 2>/dev/null || { sudo apt-get update && sudo apt-get install -y python3-yaml; }
+      - name: Gate tests (planted breakages must be caught)
+        run: python3 -m unittest discover -s scripts/gates -v
+      - name: Repository gates
+        run: python3 scripts/gates
 
   # The Swagger UI page (src/platform/http/Middleware.cpp) pins swagger-ui-dist to an
   # exact CDN version with sha384 SRI hashes. No PR gate checks those hashes —

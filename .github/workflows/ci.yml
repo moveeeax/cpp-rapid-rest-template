@@ -175,36 +175,21 @@ jobs:
 
   openapi-drift:
     runs-on: ubuntu-24.04-arm
-    # Pure-shell check — verifies (method, path) tuples in
-    # Api::get_endpoints() match docs/openapi.yaml. Runs in seconds, gates
-    # the heavier build job from going green if the spec is stale.
+    # Every fast gate (scripts/gates): routes, spec, versions, layers, config
+    # keys, nginx copies, changelog fragments. Seconds, no build.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Check OpenAPI drift
-        run: ./scripts/check-openapi-drift.sh
-      - name: Check routes registered
-        run: ./scripts/check-routes-registered.sh
-      - name: Check test-bucket filter sync
-        run: ./scripts/check-test-buckets.sh
-      - name: Check version sync (CMakeLists + helm pins + appVersions vs CHANGELOG)
-        run: ./scripts/check-version-sync.sh
-      - name: Check frontend nginx configs in sync (compose vs helm)
-        run: ./scripts/check-frontend-nginx-sync.sh
-      - name: Check module dependency DAG (src/ include edges)
-        run: ./scripts/check-module-deps.sh
-      - name: Check config key sync (src reads vs config jsons, CONFIG.md, helm env lists)
-        run: ./scripts/check-config-sync.sh
-      - name: Check changelog fragment format (changelog.d/ — fragments stay optional)
-        run: ./scripts/assemble-changelog.sh --check
+      - name: Repository gates
+        run: python3 scripts/gates
 
   gate-selftest:
     runs-on: ubuntu-24.04-arm
-    # Proves the nine gate scripts BITE: per gate, copy the subtree it reads,
-    # plant a known breakage (counted mutators; a no-op mutation is itself a
-    # failure), and require the gate to fail AND name what it found — after
-    # first PASSING the untouched copy as a control. A gate only ever run
-    # against healthy trees is indistinguishable from `exit 0` (check-test-
-    # buckets.sh once scanned only its first directory argument; a downstream
+    # Proves the gates BITE (scripts/gates/test_gates.py): per case, copy the
+    # subtree the gate reads, plant a known breakage (a no-op mutation is
+    # itself a failure), and require the gate to fail AND name what it found
+    # — after first PASSING the untouched copy as a control. A gate only ever run
+    # against healthy trees is indistinguishable from `exit 0` (the test-bucket
+    # gate once scanned only its first directory argument; a downstream
     # gitleaks config once scanned with zero rules). SELF-scoped (never a
     # workflow-level `paths:` filter — a path-skipped required job reports
     # success, which is the disease this job exists to cure): the job always
@@ -249,15 +234,15 @@ jobs:
             echo "paths untouched — verified nothing this job covers is affected; exiting green"
           fi
 
-      - name: Install helm + yq
+      - name: Install helm
         if: steps.scope.outputs.relevant == 'true'
-        run: |
-          curl -fsSL https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash
-          sudo curl -fsSL -o /usr/local/bin/yq https://github.com/mikefarah/yq/releases/download/v4.44.6/yq_linux_arm64
-          sudo chmod +x /usr/local/bin/yq
-      - name: Gate selftest (20 planted breakages must be caught)
+        run: curl -fsSL https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash
+      - name: PyYAML
         if: steps.scope.outputs.relevant == 'true'
-        run: ./scripts/check-selftest.sh
+        run: python3 -c 'import yaml' 2>/dev/null || { sudo apt-get update && sudo apt-get install -y python3-yaml; }
+      - name: Gate tests (planted breakages must be caught)
+        if: steps.scope.outputs.relevant == 'true'
+        run: python3 -m unittest discover -s scripts/gates -v
 
   runtime-smoke:
     runs-on: ubuntu-24.04-arm
@@ -407,13 +392,12 @@ jobs:
     # test. Catches the helm bug class that compile + unit tests cannot.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Install helm + yq
-        run: |
-          curl -fsSL https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash
-          sudo curl -fsSL -o /usr/local/bin/yq https://github.com/mikefarah/yq/releases/download/v4.44.6/yq_linux_arm64
-          sudo chmod +x /usr/local/bin/yq
+      - name: Install helm
+        run: curl -fsSL https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash
+      - name: PyYAML
+        run: python3 -c 'import yaml' 2>/dev/null || { sudo apt-get update && sudo apt-get install -y python3-yaml; }
       - name: Validate helm render
-        run: ./scripts/check-helm-render.sh
+        run: python3 scripts/gates helm-render
 
   frontend:
     runs-on: ubuntu-24.04-arm

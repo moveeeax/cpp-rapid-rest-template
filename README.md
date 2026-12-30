@@ -3,11 +3,8 @@
 Enterprise baseline for a C++20 REST service. Fork it, point it at your Postgres/Redis,
 and start writing endpoints instead of reinventing auth, rate limiting, tracing, and DLQs.
 
-<!-- Live badges point at the canonical repo. init-project.sh rebrands both the
-     project name AND the host (pass your domain as the 3rd arg) and then fails
-     if any template/author token survived — so a fork won't ship these links. -->
+<!-- Live badges point at the canonical repo; a fork replaces or drops them. -->
 [![CI](https://github.com/moveeeax/cpp-rapid-rest-template/actions/workflows/ci.yml/badge.svg)](https://github.com/moveeeax/cpp-rapid-rest-template/actions/workflows/ci.yml)
-[![benchmarks](https://img.shields.io/badge/benchmarks-trend-blue)](https://moveeeax.github.io/cpp-rapid-rest-template/dev/bench/)
 [![release](https://img.shields.io/github/v/release/moveeeax/cpp-rapid-rest-template)](https://github.com/moveeeax/cpp-rapid-rest-template/releases)
 ![C++20](https://img.shields.io/badge/C%2B%2B-20-blue.svg)
 ![Drogon](https://img.shields.io/badge/Drogon-HTTP%20Framework-green.svg)
@@ -20,7 +17,6 @@ and start writing endpoints instead of reinventing auth, rate limiting, tracing,
 to be forked as a base for real services; breaking changes follow SemVer. Issues
 and PRs welcome (see [CONTRIBUTING.md](CONTRIBUTING.md)).
 
-<!-- init-project:live-demo:start (scripts/init-project.sh --no-demo strips this block) -->
 ## Live demo
 
 A throwaway public demo runs at **[app.demo.tarassov.me](https://app.demo.tarassov.me)** —
@@ -30,14 +26,12 @@ uploads) features. Outgoing mail lands in a public
 [Mailpit inbox](https://mail.demo.tarassov.me); requests are traced to the
 cluster's Tempo and deep-linked from the admin UI into Grafana Explore. It
 holds no real data and is reset periodically. Stood up with
-[`scripts/deploy-demo.sh`](scripts/deploy-demo.sh)
-(`helm/cpp-env/values-demo.yaml`) on shared cluster infra (Postgres + Redis
+[`helm/cpp-env/values-demo.yaml`](helm/cpp-env/values-demo.yaml) on shared cluster infra (Postgres + Redis
 from a common namespace, isolated by role/database and `REDIS_DB`).
 
-<!-- init-project:live-demo:end -->
 ## Contents
 
-- [Live demo](#live-demo) <!-- init-project:live-demo:toc -->
+- [Live demo](#live-demo)
 - [Why this template](#why-this-template)
 - [What's in the box](#whats-in-the-box)
 - [Quick start](#quick-start)
@@ -63,10 +57,6 @@ the handler so you don't spend the first month rebuilding it:
 boring-but-mandatory production middleware, deployed via Docker/K8s.
 **Poor fit:** gRPC-first systems, GUI apps, embedded targets without Docker —
 the value here is the integration glue, and that glue assumes containers.
-
-Performance is the reason to be here, and it's hardware-specific — measure it on
-yours with `make bench`; [docs/BENCHMARKS.md](docs/BENCHMARKS.md) has the
-methodology and a results template.
 
 
 ## What's in the box
@@ -221,18 +211,11 @@ make warm-cache    # optional: prime the vcpkg dependency layer (~30 min -> ~3)
 # .devcontainer/ from the CI-published builder image — prebuilt vcpkg world
 # included, `make test-local NAME='Foo*'` works out of the box (docs/TESTING.md)
 
-# Rename template identity (project name, image registry, helm charts, etc.)
-./scripts/init-project.sh my-service docker.io/myorg
-#   --no-demo    also strip the flask-base reference material + README demo block
-#   --minimal    --no-demo + remove the content module (posts/uploads/sitemap
-#                — the worked example); all sync gates stay green (REMOVING-THE-DEMO.md)
-#   --with-orgs  install the multi-tenancy starter kit after the rename (docs/ORGS.md)
-
 # Build + run Postgres + Redis + the API, wait for ready, hit /healthz
 make quickstart
 
-# Sanity check a few endpoints
-make smoke
+# Health, readiness and the head of /metrics
+make health
 
 # Tail logs
 make logs
@@ -274,31 +257,19 @@ To stop everything: `make down`. To wipe volumes too (DESTRUCTIVE, drops users):
 
 ### First day — walkthrough for a new project
 
-After `init-project.sh` you're on your own schema / business logic.
+**Make it yours.** Set `PROJECT_NAME` and `REGISTRY` in `project.env`. The template's own names are in `CMakeLists.txt`,
+`vcpkg.json`, `docker/` and `helm/`; `git grep -nE 'cpp[-_](api|rapid)'` lists
+them.
 
-**Fastest path — a whole CRUD resource in one shot:**
-`./scripts/new-resource.sh Product` (or `make new-resource ENTITY=Product`)
-generates the migration, domain DTO, repository (on `CrudBase`), admin-gated
-controller, route-registry row, OpenAPI block and an integration test —
-following [`docs/CONVENTIONS.md`](docs/CONVENTIONS.md). Then fill in your real
-columns. The finer-grained steps below are for adding pieces individually.
+**Add a resource** by copying the content module (`src/modules/content/`) and
+following [`docs/CONVENTIONS.md`](docs/CONVENTIONS.md):
 
-Typical order:
-
-1. **Add your first migration** — `make new-migration SLUG=<topic>` generates
-   the next `migrations/NNN_<topic>.sql` (the template already ships 000–006). See
-   [`migrations/README.md`](migrations/README.md) for naming and
-   [`docs/EXAMPLES.md`](docs/EXAMPLES.md) for a worked `users` example.
-2. **Generate a controller** — `./scripts/new-endpoint.sh FooController Get /api/v1/foo`
-   creates the stub, wires the include into `src/app/Api.hpp`, adds a row
-   to `Api::get_endpoints()` in `src/app/Endpoints.hpp`, and prints an
-   OpenAPI stub. Pass `--with-test` to
-   also emit `tests/api/test_<name>.cpp`, and `--patch-openapi` to insert
-   the path block into `docs/openapi.yaml` in place instead of just
-   printing it. (Or use `make new-endpoint NAME=… METHOD=… PATH_=… WITH_TEST=1 PATCH_OPENAPI=1`.)
-3. **Add a DTO + repository** for anything touching SQL — follow the
-   pattern in `docs/EXAMPLES.md` (domain struct with `from_row` + `to_json`,
-   a repository that owns every SQL string and raises typed exceptions).
+1. **Migration**: `migrations/NNN_<topic>.sql`, the next free number. See
+   [`migrations/README.md`](migrations/README.md).
+2. **Domain struct and repository** for anything touching SQL, as in
+   [`docs/EXAMPLES.md`](docs/EXAMPLES.md).
+3. **Controller**: include it in `src/app/Api.hpp`, add its routes to
+   `src/app/Endpoints.hpp` and `docs/openapi.yaml`.
 4. **`make dev`** — rebuilds and restarts just the app container (no full
    stack restart, Postgres volume stays put).
 5. **`make test`** — rebuilds the test image with the docker layer cache
@@ -308,10 +279,8 @@ Typical order:
    code edits do not land in it).
 6. **Verify migrations didn't drift** — `docker compose exec app ./cpp_api_template --verify-migrations` exits
    non-zero if anything is pending.
-7. **Background work** — `./scripts/new-job.sh reindex` (or
-   `make new-job TYPE=reindex`) scaffolds a self-registering job handler under
-   `src/modules/<type>/jobs/`; it prints the one `#include` to add to
-   `src/app/worker_main.cpp`. Submit work with `Jobs::submit("reindex", payload)`.
+7. **Background work**: register a handler in `src/app/BuiltinHandlers.cpp`
+   (or self-register with `Jobs::JobHandlerRegistrar`). Submit work with `Jobs::submit("reindex", payload)`.
 
 ### Run the full tests
 
@@ -359,8 +328,8 @@ docker compose run --rm --service-ports \
     -e JWT_ISSUER=my-issuer \
     -e JWT_AUDIENCE=my-api app
 
-# Mint a test token from the host; no Python or Node needed
-TOKEN=$(make jwt SECRET=change-me ROLES=admin)
+# TOKEN: sign an HS256 JWT with that secret, issuer and audience, plus `sub`,
+# `exp` and `perms` (255 is an administrator).
 curl -H "Authorization: Bearer $TOKEN" http://localhost:8080/api/v1/jobs
 ```
 
@@ -400,7 +369,7 @@ invent it from scratch.
 2. Register the new route in `Api::get_endpoints()` in `src/app/Endpoints.hpp`
    (the route registry, surfaced at `/`).
 3. Update `docs/openapi.yaml` — manually, and CI holds you to it:
-   `scripts/check-openapi-drift.sh` fails the pipeline on any
+   `python3 scripts/gates openapi-drift` fails the pipeline on any
    (method, path) mismatch between spec and `Api::get_endpoints()`.
 4. If the endpoint mutates, validate inputs through `Api::Validation::*` and
    return errors via `Api::Validation::response_400(errs)` for bulk errors or
@@ -520,12 +489,7 @@ tests/
 
 docker/          Dockerfile + docker-compose.yml + env presets
 helm/            Helm charts (cpp-api, cpp-worker, cpp-frontend + cpp-env umbrella), values documented
-scripts/         make-jwt.sh, smoke.sh, init-project.sh, bench.sh,
-                 new-resource.sh (full CRUD), new-endpoint.sh (single
-                 controller, --with-test / --patch-openapi), new-job.sh
-                 (job handler), new-module.sh (feature module),
-                 new-react-page.sh, new-migration.sh,
-                 check-openapi-drift.sh, lint-openapi.sh, env-check.sh
+scripts/         gates/: CI gates and the release, in Python
 docs/            openapi.yaml, CONFIG.md, EXAMPLES.md, INDEX.md, adr/, Doxyfile
 ```
 
@@ -550,18 +514,10 @@ docs/            openapi.yaml, CONFIG.md, EXAMPLES.md, INDEX.md, adr/, Doxyfile
 | `make routes` / `make health` | Print endpoint table / hit health probes |
 | `make psql` / `make redis-cli` | Open a shell against the running stack |
 | `make migrate` / `make migrate-local` / `make migrate-status` / `make migrate-reset` | Run (Docker or native) / inspect / nuke-and-reapply migrations |
-| `make init NAME=… [REGISTRY=…]` | Rebrand the template for your fork via `scripts/init-project.sh` |
-| `make new-resource ENTITY=Product` | Scaffold a full CRUD resource via `scripts/new-resource.sh` |
-| `make new-endpoint NAME=… METHOD=… PATH_=… [WITH_TEST=1] [PATCH_OPENAPI=1]` | Scaffold a controller via `scripts/new-endpoint.sh` |
-| `make new-job TYPE=… [HANDLER=…]` | Scaffold a background-job handler via `scripts/new-job.sh` |
-| `make new-migration SLUG=…` | Generate the next `migrations/NNN_<slug>.sql` |
 | `make seed` | Apply optional `migrations/seeds/*.sql` fixtures |
 | `make logs` / `make logs-pretty` / `make logs-worker` | Tail logs (json-pretty via jq, worker variant) |
 | `make tail-trace TID=<id>` | Filter app logs by a specific trace id |
 | `make fmt` / `make lint` / `make tidy` / `make lint-openapi` | clang-format / format-check / clang-tidy / spectral |
-| `make jwt SECRET=... ROLES=admin` | Print a dev JWT to stdout |
-| `make dev-token SECRET=... ROLES=admin` | Mint a JWT into `.dev-token` (gitignored, picked up by `make smoke`) |
-| `make smoke` | curl through critical endpoints (uses `.dev-token` if present) |
 | `make clean` / `make dist-clean` | Wipe build/, logs, Doxygen output (+vcpkg_installed for dist-clean) |
 | `make down` / `make down-v` | Stop everything (and wipe volumes with `down-v`) |
 

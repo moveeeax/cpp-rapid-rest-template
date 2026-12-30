@@ -65,8 +65,8 @@ Two of the revisit conditions above have fired:
 integration-bucket ASan build OOMs precisely because heavy bodies
 compile per-TU (see the docker/Dockerfile note deferring it to
 "app_core"). The decision is amended, not reversed: **header-only stays
-for leaf utilities, domain structs and all template code; modules past
-the `scripts/bench-incremental.sh` threshold get their non-template
+for leaf utilities, domain structs and all template code; heavy modules (measured when this
+was written) get their non-template
 bodies de-inlined into `.cpp` inside the `app_core` STATIC library**
 (the plan already sketched in CMakeLists.txt). Full design:
 `docs/superpowers/specs/2026-08-22-modularity-design.md`.

@@ -157,7 +157,7 @@ void Application::validate_config_(Config::AppConfig& cfg) {
     }
     // Production-safety checks the BINARY enforces regardless of which config
     // profile / env produced the values — so the Helm deploy path can't quietly
-    // bypass them the way it bypasses prod-check.sh / env-check.sh (they only
+    // bypass them the way it bypasses prod-check / env-check (they only
     // run against config.production.json, never the gitignored values-prod.yaml).
     if (is_prod) {
         if (!cfg.get<bool>("rate_limit.enabled", "RATE_LIMIT_ENABLED", false))

@@ -62,7 +62,6 @@ data:
             proxy_connect_timeout 5s;
         }
 
-        # init-project:content:start
         # Content module (content.enabled): markdown posts, sitemap and uploads
         # are backend routes, not SPA routes — proxy them like /api/. With the
         # module off the backend answers 404. KEEP IN SYNC with
@@ -91,5 +90,4 @@ data:
             proxy_read_timeout 30s;
             proxy_connect_timeout 5s;
         }
-        # init-project:content:end
     }

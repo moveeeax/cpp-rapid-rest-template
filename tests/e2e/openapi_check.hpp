@@ -2,7 +2,7 @@
  * @file openapi_check.hpp
  * @brief Validate real e2e HTTP response bodies against docs/openapi.yaml.
  *
- * The route gates (check-openapi-drift.sh / check-routes-registered.sh)
+ * The route gates (openapi-drift / routes)
  * compare only (method, path) tuples — nothing ever checked that the BODIES
  * the server actually sends match the schemas the spec promises. This header
  * closes that gap for the e2e bucket: after an existing request, call
@@ -11,7 +11,7 @@
  * from the spec.
  *
  * The spec is read from tests/e2e/openapi.gen.json — a committed JSON
- * conversion of docs/openapi.yaml produced by scripts/gen-openapi-json.sh
+ * conversion of docs/openapi.yaml produced by `gates openapi-json`
  * (no YAML parser is linked here, and adding one via vcpkg rebuilds the
  * dependency world). Freshness is enforced by expect_spec_json_fresh():
  * the JSON embeds an FNV-1a-64 hash of the raw YAML bytes and this file
@@ -68,7 +68,7 @@ inline bool read_file(const std::string& path, std::string& out) {
     return true;
 }
 
-/// FNV-1a 64 — mirrored in scripts/gen-openapi-json.sh; keep in sync.
+/// FNV-1a 64 — mirrored in scripts/gates/openapi.py; keep in sync.
 inline std::uint64_t fnv1a64(const std::string& bytes) {
     std::uint64_t h = 0xCBF29CE484222325ULL;
     for (unsigned char c : bytes) {
@@ -104,17 +104,17 @@ inline const json& spec() {
  */
 inline void expect_spec_json_fresh() {
     ASSERT_FALSE(spec().is_null()) << kSpecJsonPath << " is missing or not valid JSON — regenerate it:\n"
-                                   << "    ./scripts/gen-openapi-json.sh";
+                                   << "    python3 scripts/gates openapi-json";
     const json meta = spec().value("x-generated", json());
     ASSERT_TRUE(meta.is_object()) << kSpecJsonPath << " has no x-generated stamp — regenerate it:\n"
-                                  << "    ./scripts/gen-openapi-json.sh";
+                                  << "    python3 scripts/gates openapi-json";
     std::string yaml_raw;
     ASSERT_TRUE(read_file(kSpecYamlPath, yaml_raw))
         << "cannot read " << kSpecYamlPath << " — e2e must run from the repo root";
     EXPECT_EQ(meta.value("source_fnv1a64", ""), to_hex16(fnv1a64(yaml_raw)))
         << kSpecJsonPath << " is STALE: docs/openapi.yaml changed after it was generated.\n"
         << "Regenerate and commit it:\n"
-        << "    ./scripts/gen-openapi-json.sh";
+        << "    python3 scripts/gates openapi-json";
 }
 
 struct Result {
@@ -280,7 +280,7 @@ inline void expect_matches_schema(const std::string& body,
                                   int status) {
     const std::string label = method + " " + path + " -> " + std::to_string(status);
     SCOPED_TRACE("openapi schema check: " + label);
-    ASSERT_FALSE(spec().is_null()) << kSpecJsonPath << " missing/unparsable — run ./scripts/gen-openapi-json.sh";
+    ASSERT_FALSE(spec().is_null()) << kSpecJsonPath << " missing/unparsable — run python3 scripts/gates openapi-json";
 
     std::string m = method;
     for (auto& c : m)

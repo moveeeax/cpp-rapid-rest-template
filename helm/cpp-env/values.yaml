@@ -18,12 +18,12 @@
 #     --set cpp-worker.auth.jwtSecret="$JWT_SECRET"
 #
 # Credentials are EMPTY by default and REQUIRED at install (generate throwaway
-# ones like scripts/deploy-demo.sh does). They used to default to public
+# ones, e.g. `openssl rand -hex 32`). They used to default to public
 # test-* placeholders, and a downstream production release silently inherited
 # the placeholder JWT key — tokens signed with a string published in this repo
 # verified against a live API (cyber-accountant e19985b). Empty defaults turn
 # that silent takeover into a visible fail-close: the API refuses to boot on an
-# empty/short JWT secret (src/platform/security/Auth.hpp), and scripts/check-helm-render.sh
+# empty/short JWT secret (src/platform/security/Auth.hpp), and the helm-render gate
 # asserts no tracked overlay ever carries a non-empty credential again.
 #
 # Everything else (DB rw/ro URLs, Redis Sentinel, Kafka, OTLP, Mailpit,
@@ -51,7 +51,7 @@ ingress:
 # header). Used by the infra templates below AND mirrored into the subchart
 # password fields further down; keep both in sync. Committing a working value
 # here hands it to every release that forgets to override it — that is exactly
-# the incident these defaults used to cause. check-helm-render.sh gates it. ──
+# the incident these defaults used to cause. the helm-render gate gates it. ──
 credentials:
   dbPassword: ""
   redisPassword: ""

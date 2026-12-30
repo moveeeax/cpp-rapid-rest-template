@@ -5,7 +5,7 @@ project(cpp_api_template VERSION 1.7.0 LANGUAGES CXX)
 # docker/Dockerfile declares ARG APP_VERSION and forwards it as
 # -DPROJECT_VERSION_OVERRIDE, and .github/workflows/release.yml passes the tag.
 # The baked value is the fallback for every non-tag build, so it must equal the
-# newest CHANGELOG release heading — scripts/check-version-sync.sh gates that
+# newest CHANGELOG release heading — the `versions` gate checks that
 # in CI (it sat three releases stale at 1.4.0 with nothing checking).
 if(PROJECT_VERSION_OVERRIDE)
     set(PROJECT_VERSION "${PROJECT_VERSION_OVERRIDE}")
@@ -204,8 +204,8 @@ set(COMMON_LIBS
 # here instead of once per binary. The GLOB mirrors the test-source GLOBs
 # below — a new src/<dir>/Foo.cpp is picked up automatically (CONFIGURE_DEPENDS
 # re-runs the glob per build); only the two binary entry points are excluded,
-# they stay per-executable. Modules are de-inlined by measured weight
-# (scripts/bench-incremental.sh), one module per PR — billing first.
+# they stay per-executable. Modules are de-inlined by measured weight,
+# one module per PR — billing first.
 file(GLOB_RECURSE APP_CORE_SOURCES CONFIGURE_DEPENDS "src/*.cpp")
 list(REMOVE_ITEM APP_CORE_SOURCES
     ${CMAKE_SOURCE_DIR}/src/app/main.cpp

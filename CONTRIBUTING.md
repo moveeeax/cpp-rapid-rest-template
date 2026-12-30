@@ -18,10 +18,10 @@ This wires `.pre-commit-config.yaml` into a git hook. Each commit runs:
 - YAML / JSON parse validation.
 - A large-file guard (rejects blobs > 512 KiB).
 - `gitleaks` — secret-scanning over the staged diff.
-- `scripts/check-openapi-drift.sh` — only when `src/app/Endpoints.hpp` or
+- `gates openapi-drift` — only when `src/app/Endpoints.hpp` or
   `docs/openapi.yaml` is touched. Verifies `(method, path)` tuples match
   on both sides; catches verb-only changes the path-only diff missed.
-- `scripts/lint-openapi.sh` (Spectral) on `docs/openapi.yaml` — best-effort,
+- `gates lint-openapi` (Spectral) on `docs/openapi.yaml` — best-effort,
   skips if no `npx`/`docker`/`spectral` binary is around.
 
 To force-check everything once (not just touched files):
@@ -68,14 +68,14 @@ fragment is preferred, because it cannot conflict:
   instead of the same `[Unreleased]` lines — the changelog stops being the
   most-conflicted file in every integration. Format details:
   `changelog.d/README.md`. CI validates fragment *format*
-  (`./scripts/assemble-changelog.sh --check`) but never *requires* a
+  (the `changelog` gate) but never *requires* a
   fragment — PRs with nothing changelog-worthy stay clean.
 - **Direct edit (legal):** append under `## [Unreleased]` in `CHANGELOG.md`
   as before. Fine for cross-cutting PRs; expect merge conflicts there.
 
 Fragments are folded into `[Unreleased]` (and deleted) at release time by
-`scripts/release.sh`, or any time by a manual
-`./scripts/assemble-changelog.sh`.
+`python3 scripts/gates release`, or any time by
+`python3 scripts/gates assemble`.
 
 ## Code style
 
@@ -134,17 +134,17 @@ Semver, tagged on `master`. The release version lives in more places than
 one edit can reach by hand (that is how three releases shipped with a stale
 `project(VERSION …)`), so use the script:
 
-1. `./scripts/release.sh <ver>` — validates semver + monotonicity, then:
+1. `python3 scripts/gates release <ver>` — validates semver + monotonicity, then:
    folds any `changelog.d/` fragments into `## [Unreleased]`
-   (`assemble-changelog.sh`, deleting the consumed fragments), retitles that
+   (deleting the consumed fragments), retitles that
    section to `## [<ver>] — YYYY-MM-DD` keeping a fresh empty
    `## [Unreleased]` on top (a heading you already retitled by hand is
    accepted too; an empty `[Unreleased]` with no fragments aborts — write
    the notes first), and bumps every remaining version point in one command:
    `CMakeLists.txt project(VERSION …)`, the 9 image-tag pins in
    `helm/cpp-env/values{,-demo,-stage}.yaml`, and the 4 `Chart.yaml`
-   `appVersion` fields. It re-runs `scripts/check-version-sync.sh` (which
-   gates all of those in CI) and prints the diff. It commits nothing; the
+   `appVersion` fields. It re-runs the `versions` gate (which
+   covers all of those in CI) and prints the diff. It commits nothing; the
    changelog *content* stays human-written — the script only moves it.
 2. Review `git diff`, then commit changelog + fragment deletions + bumps as
    ONE commit: `chore(release): <ver> — <one-line summary>`.

@@ -19,12 +19,22 @@
 #             (grafana.tarassov.me) → jaeger.enabled=false, the admin UI's
 #             "Open trace" deep-links into Grafana Explore.
 #
-# Deploy with scripts/deploy-demo.sh — it bootstraps the shared-PG role/db,
-# reads the shared Redis password from ns `db`, generates the app secrets and
-# passes everything via --set, so nothing sensitive is committed (and
-# check-helm-render.sh asserts this file renders no non-empty credential).
+# Deploy by hand. Create the role and database `cpp-api-demo` on the shared
+# cluster once, with the extensions pgcrypto and citext; read the Redis password
+# from secret `redis` in ns `db`; generate the rest and pass everything with
+# --set, so nothing sensitive is committed (the helm-render gate asserts this
+# file renders no non-empty credential).
 #
-#   ./scripts/deploy-demo.sh
+#   helm dependency build helm/cpp-env
+#   helm upgrade --install demo helm/cpp-env -n demo --create-namespace \
+#     -f helm/cpp-env/values-demo.yaml \
+#     --set credentials.dbPassword="$DB_PASS",credentials.redisPassword="$REDIS_PASS" \
+#     --set credentials.jwtSecret="$JWT_SECRET" \
+#     --set cpp-api.externalDatabase.password="$DB_PASS",cpp-worker.externalDatabase.password="$DB_PASS" \
+#     --set cpp-api.externalRedis.password="$REDIS_PASS",cpp-worker.externalRedis.password="$REDIS_PASS" \
+#     --set cpp-api.auth.jwtSecret="$JWT_SECRET",cpp-worker.auth.jwtSecret="$JWT_SECRET"
+#
+# The first administrator: `--create-admin EMAIL PASSWORD` in the api pod.
 #
 # DNS is automatic: external-dns publishes A records for *.demo.tarassov.me →
 # the ingress IP set in ingress.externalDnsTarget. TLS is cert-manager
@@ -40,9 +50,9 @@ ingress:
   # Public ingress IP — external-dns creates the *.demo.tarassov.me A records.
   externalDnsTarget: "46.225.37.165"
 
-# Secrets are injected at deploy time by scripts/deploy-demo.sh (--set), never
-# committed. Left EMPTY (the chart-wide convention): a deploy that skips the
-# script fail-closes at boot instead of running on a committed placeholder.
+# Secrets are injected at deploy time with --set, never
+# committed. Left EMPTY (the chart-wide convention): a deploy that skips them
+# fail-closes at boot instead of running on a committed placeholder.
 credentials:
   dbPassword: ""
   redisPassword: ""
@@ -78,7 +88,7 @@ cpp-api:
     name: cpp-api-demo
     user: cpp-api-demo
     replicaHost: postgresql-ro.db.svc.cluster.local
-    password: ""            # set by deploy-demo.sh
+    password: ""            # --set at deploy
   externalRedis:
     url: "tcp://redis.db.svc.cluster.local:6379"
     useSentinel: true
@@ -87,26 +97,24 @@ cpp-api:
     # Logical DB 1 — the shared instance's db 0 belongs to ns `www`. MUST match
     # cpp-worker below (api enqueues, worker BRPOPs the same logical DB).
     db: 1
-    password: ""            # set by deploy-demo.sh (read from ns db secret)
+    password: ""            # --set (secret redis in ns db)
   # Public origin for account-email links AND the sitemap/post URLs the
   # content module emits — without it the sitemap advertises the chart
   # default app.example.com.
   app:
     baseUrl: "https://app.demo.tarassov.me"
     name: "C++ REST Template — Demo"
-  # init-project:content:start
   # The demo showcases the content module: posts + markdown delivery +
   # admin uploads (stored on the pod's uploads emptyDir — throwaway, like
   # everything here).
   content:
     enabled: true
-  # init-project:content:end
   tracing:
     enabled: true
     otlpEndpoint: "http://tempo.monitoring.svc.cluster.local:4318/v1/traces"
   auth:
     mode: jwt
-    jwtSecret: ""           # set by deploy-demo.sh
+    jwtSecret: ""           # --set at deploy
     cookies:
       enabled: true
       secure: true
@@ -120,19 +128,19 @@ cpp-worker:
     name: cpp-api-demo
     user: cpp-api-demo
     replicaHost: postgresql-ro.db.svc.cluster.local
-    password: ""            # set by deploy-demo.sh
+    password: ""            # --set at deploy
   externalRedis:
     url: "tcp://redis.db.svc.cluster.local:6379"
     useSentinel: true
     masterName: mymaster
     sentinelNodes: "redis-node-0.redis-headless.db.svc.cluster.local:26379,redis-node-1.redis-headless.db.svc.cluster.local:26379,redis-node-2.redis-headless.db.svc.cluster.local:26379"
     db: 1                   # == cpp-api.externalRedis.db
-    password: ""            # set by deploy-demo.sh (read from ns db secret)
+    password: ""            # --set (secret redis in ns db)
   tracing:
     enabled: true
     otlpEndpoint: "http://tempo.monitoring.svc.cluster.local:4318/v1/traces"
   auth:
-    jwtSecret: ""           # set by deploy-demo.sh
+    jwtSecret: ""           # --set at deploy
   app:
     baseUrl: "https://app.demo.tarassov.me"
     name: "C++ REST Template — Demo"
