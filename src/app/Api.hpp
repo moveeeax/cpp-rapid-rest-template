@@ -25,6 +25,7 @@
 
 // Controllers self-register with Drogon when their TU is compiled — pulling
 // them in here is what puts the routes into app/main.cpp's binary.
+#include "app/FeaturesController.hpp"
 #include "app/HealthController.hpp"
 #include "core/account/api/AccountController.hpp"
 #include "core/account/api/ApiKeyController.hpp"

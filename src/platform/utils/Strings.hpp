@@ -24,7 +24,7 @@ namespace Utils::Strings {
  */
 inline constexpr const char* kInfraPublicPathsCsv =
     "/,/healthz,/ready,/health,/metrics,"
-    "/api/v1/docs,/api/v1/openapi.yaml";
+    "/api/v1/docs,/api/v1/openapi.yaml,/api/v1/features";
 
 /**
  * @brief True if @p path is covered by @p public_paths — exact match, or a

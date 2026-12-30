@@ -3,6 +3,8 @@
  * @brief The module switch over real HTTP: billing is off in this binary.
  */
 
+#include <algorithm>
+
 #include <gtest/gtest.h>
 
 #include <nlohmann/json.hpp>
@@ -25,6 +27,17 @@ TEST(HttpE2E, ASwitchedOffModuleAnswers404) {
         ASSERT_EQ(resp->statusCode(), k404NotFound) << path << " " << resp->getBody();
         EXPECT_FALSE(resp->getHeader("x-request-id").empty());
     }
+}
+
+TEST(HttpE2E, FeaturesNameTheSwitchedOffModuleWithoutASession) {
+    REQUIRE_E2E_ENV();
+    auto req = HttpRequest::newHttpRequest();
+    req->setPath("/api/v1/features");
+    auto resp = send(req);
+    ASSERT_EQ(resp->statusCode(), k200OK) << resp->getBody();
+    expect_matches_schema(resp, "GET", "/api/v1/features");
+    const auto disabled = body_of(resp)["data"]["disabled"];
+    EXPECT_NE(std::find(disabled.begin(), disabled.end(), "billing"), disabled.end()) << disabled.dump();
 }
 
 }  // namespace

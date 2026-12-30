@@ -2,8 +2,7 @@ import { lazy } from 'react';
 import { Shield, ScrollText } from 'lucide-react';
 
 import { Permission } from '@/core/users/lib/permissions';
-import type { RouteEntry, RouteGuard } from '@/platform/lib/module';
-import { modules } from '@/app/modules';
+import { useModules, type RouteEntry, type RouteGuard } from '@/platform/lib/module';
 
 import { HomePage } from '@/app/pages/Home';
 import { AboutPage } from '@/app/pages/About';
@@ -73,7 +72,7 @@ const AdminAuditPage = lazy(() =>
  */
 export type { RouteEntry, RouteGuard };
 
-export const routes: RouteEntry[] = [
+const coreRoutes: RouteEntry[] = [
   // ── Public ────────────────────────────────────────────────────────────
   { path: '/', element: <HomePage />, guard: 'public', navLabel: 'Home' },
   { path: '/about', element: <AboutPage />, guard: 'public', navLabel: 'About' },
@@ -132,8 +131,12 @@ export const routes: RouteEntry[] = [
     navLabel: 'Audit',
     navIcon: ScrollText,
   },
-  ...modules.flatMap((m) => m.routes),
 ];
+
+/** The core routes plus those of the switched-on modules. */
+export function useAppRoutes(): RouteEntry[] {
+  return [...coreRoutes, ...useModules().flatMap((m) => m.routes)];
+}
 
 /** The permission a guard implies, for nav-link filtering in Nav.tsx. */
 export function guardPermission(entry: RouteEntry): number {

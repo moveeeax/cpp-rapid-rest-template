@@ -54,6 +54,28 @@
    }
   },
   "schemas": {
+   "FeaturesResponse": {
+    "type": "object",
+    "required": [
+     "data"
+    ],
+    "properties": {
+     "data": {
+      "type": "object",
+      "required": [
+       "disabled"
+      ],
+      "properties": {
+       "disabled": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       }
+      }
+     }
+    }
+   },
    "Error": {
     "type": "object",
     "required": [
@@ -1290,6 +1312,28 @@
            }
           }
          }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/features": {
+   "get": {
+    "summary": "Modules that are switched off",
+    "description": "Public. A client hides the pages of the modules named here.",
+    "tags": [
+     "health"
+    ],
+    "security": [],
+    "responses": {
+     "200": {
+      "description": "Names of the switched-off modules",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/FeaturesResponse"
         }
        }
       }
@@ -4388,7 +4432,7 @@
  "x-generated": {
   "by": "scripts/gates openapi-json",
   "source": "docs/openapi.yaml",
-  "source_bytes": 77302,
-  "source_fnv1a64": "441dca28ce387e6d"
+  "source_bytes": 77975,
+  "source_fnv1a64": "0cb7d3d1726634aa"
  }
 }

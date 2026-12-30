@@ -1,0 +1,1 @@
+The frontend showed the pages and admin cards of a switched-off module, with requests that answered 404. `GET /api/v1/features` now lists the switched-off modules and the frontend leaves their routes, navigation links and cards out.

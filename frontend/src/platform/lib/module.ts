@@ -2,7 +2,7 @@
  * What a module can add to the shell. Each module exports one FrontModule from
  * its index.tsx and app/modules.ts lists them; removing a module is deleting its
  * directory and that line. Core pages reach the list through useModules(), so
- * they never import a module.
+ * they never import a module. It holds the modules the API has switched on.
  */
 import { createContext, useContext, type ComponentType, type ReactElement } from 'react';
 
@@ -22,6 +22,8 @@ export interface RouteEntry {
 }
 
 export interface FrontModule {
+  /** The backend feature's name (Module.cpp): a switched-off one is hidden. */
+  name: string;
   routes: RouteEntry[];
   /** Tiles on the admin dashboard. */
   adminCards?: { to: string; title: string; description: string; icon: Icon }[];
