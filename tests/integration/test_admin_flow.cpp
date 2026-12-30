@@ -238,7 +238,6 @@ TEST_F(AdminFlowTest, createRoleRejectsDuplicateName) {
 
 TEST_F(AdminFlowTest, updateRolePatchesFields) {
     auto admin_user = seed_user("admin@example.com", "Administrator");
-    Repositories::RoleRepository repo;
     auto created = seed_editor_role();
 
     auto req = authed_post(admin_user.principal, {{"permissions", kEditorPermsWidened}});
@@ -254,7 +253,6 @@ TEST_F(AdminFlowTest, updateRolePatchesFields) {
 
 TEST_F(AdminFlowTest, updateRoleEmptyPatchRefused) {
     auto admin_user = seed_user("admin@example.com", "Administrator");
-    Repositories::RoleRepository repo;
     auto created = seed_editor_role();
     auto req = authed_post(admin_user.principal, json::object());
     req->setMethod(Patch);
