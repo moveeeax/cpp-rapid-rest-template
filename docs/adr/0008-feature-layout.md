@@ -51,18 +51,21 @@ Directories of one layer must not include each other in a ring, and
 - `docs/module-deps.txt` is gone: the rules replace the list.
 - Every file moved. A fork cannot take this as a patch; it has to move its own files the same way. This is a major version.
 
-## Not done by the move
+## Done since the move
 
-The move changes no behaviour, so these stay for later:
+- `Module.hpp` is the single entry of a module or core part; the controllers
+  list the routes themselves and `app/Endpoints.hpp` is gone (docs/MODULES.md).
+- Rules live in `app/` behind a storage interface, with parsed request types,
+  in `auth`, `account`, `admin` (users, roles), `content` and `billing`. Plain
+  reads and CRUD without rules stay in the controller.
+- A module keeps its migrations in `migrations/modules/<name>/` and its tests
+  in `tests/modules/<name>/`.
+- The frontend of `core/admin` no longer names billing.
 
-1. `Module.hpp` as the single entry of a module (routes, jobs, schedules,
-   permissions); routes are still registered by `app/Api.hpp` and
-   `app/Endpoints.hpp`.
-2. A use-case layer (`app/` inside a feature), typed request bodies and a
-   storage interface, so that rules can be tested without HTTP and a database.
-3. Migrations and tests inside their module; both are still in `migrations/`
-   and `tests/`.
-4. One CMake library per folder. With a single include root it would not stop
+## Not done
+
+1. One CMake library per folder. With a single include root it would not stop
    a forbidden include, so the script stays the guard.
-5. `core/admin` still shows billing on the user page of the frontend.
-6. Namespaces keep their old names.
+2. Repositories built on `CrudBase` still pull `platform/db/Database.hpp` into
+   their headers, because the base class is a template over it.
+3. Namespaces keep their old names.

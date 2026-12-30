@@ -20,7 +20,6 @@
 
 #include "core/users/domain/Role.hpp"
 #include "core/users/domain/User.hpp"
-#include "platform/db/Database.hpp"
 #include "platform/db/RepoErrors.hpp"
 #include "platform/db/SqlErrors.hpp"
 
@@ -75,20 +74,15 @@ public:
      *        re-reading a row the same request/job just wrote (read-after-write)
      *        so replica lag can't return a stale row or a spurious "not found".
      */
-    std::optional<Domain::User> find(const std::string& id, bool from_primary = false) {
-        return find_by_("u.id", id, from_primary);
-    }
+    std::optional<Domain::User> find(const std::string& id, bool from_primary = false);
 
-    std::optional<Domain::User> find_by_email(const std::string& email) { return find_by_("u.email", email); }
+    std::optional<Domain::User> find_by_email(const std::string& email);
 
 private:
     /// Shared single-row loader behind find / find_by_email: same SELECT,
     /// only the WHERE column differs. @p col is a trusted compile-time
     /// column name, never user input.
-    std::optional<Domain::User> find_by_(const char* col, const std::string& value, bool from_primary = false) {
-        auto query = [&](auto& txn) { return find_in(txn, col, value); };
-        return from_primary ? Database::get().execute_read_primary(query) : Database::get().execute_read(query);
-    }
+    std::optional<Domain::User> find_by_(const char* col, const std::string& value, bool from_primary = false);
 
 public:
     // The *_in statements run inside the caller's transaction; the methods
@@ -177,17 +171,7 @@ public:
     }
 
 public:
-    std::vector<Domain::User> list(int limit = 100, int offset = 0) {
-        return Database::get().execute_read([&](auto& txn) {
-            auto r = txn.exec_params(
-                std::string(kSelectWithRole) + "ORDER BY u.created_at DESC LIMIT $1 OFFSET $2", limit, offset);
-            std::vector<Domain::User> out;
-            out.reserve(r.size());
-            for (const auto& row : r)
-                out.push_back(user_with_role_from_row(row));
-            return out;
-        });
-    }
+    std::vector<Domain::User> list(int limit = 100, int offset = 0);
 
     /**
      * @brief INSERT a new user. Throws DuplicateEmail on UNIQUE violation
@@ -201,10 +185,7 @@ public:
                         const std::optional<std::string>& first_name,
                         const std::optional<std::string>& last_name,
                         int role_id,
-                        bool confirmed = false) {
-        return Database::get().execute_write(
-            [&](auto& txn) { return create_in(txn, email, password_hash, first_name, last_name, role_id, confirmed); });
-    }
+                        bool confirmed = false);
 
     template <typename Txn>
     static void set_password_hash_in(Txn& txn, const std::string& id, const std::string& hash) {
@@ -213,12 +194,7 @@ public:
             throw UserNotFound{};
     }
 
-    void update_password_hash(const std::string& id, const std::string& new_hash) {
-        Database::get().execute_write([&](auto& txn) {
-            set_password_hash_in(txn, id, new_hash);
-            return 0;
-        });
-    }
+    void update_password_hash(const std::string& id, const std::string& new_hash);
 
     template <typename Txn>
     static bool mark_confirmed_in(Txn& txn, const std::string& id) {
@@ -246,29 +222,12 @@ public:
         return !r.empty();
     }
 
-    void change_role(const std::string& id, int new_role_id) {
-        Database::get().execute_write([&](auto& txn) {
-            auto r = txn.exec_params("UPDATE users SET role_id = $1 WHERE id = $2 RETURNING id", new_role_id, id);
-            if (r.empty())
-                throw UserNotFound{};
-            return 0;
-        });
-    }
+    void change_role(const std::string& id, int new_role_id);
 
     /// See remove_in().
-    void remove(const std::string& id) {
-        Database::get().execute_write([&](auto& txn) {
-            remove_in(txn, id);
-            return 0;
-        });
-    }
+    void remove(const std::string& id);
 
-    long count() {
-        return Database::get().execute_read([&](auto& txn) {
-            auto r = txn.exec("SELECT COUNT(*) FROM users");
-            return r[0][0].template as<long>();
-        });
-    }
+    long count();
 };
 
 }  // namespace Repositories

@@ -1,0 +1,1 @@
+Admin role rules moved to `Admin::RoleAdmin`; a role change and its audit entry are now one transaction. Repository bodies are compiled in `.cpp` files. Module migrations live in `migrations/modules/<name>/` (two files with one number now stop the boot) and module tests in `tests/modules/<name>/`.

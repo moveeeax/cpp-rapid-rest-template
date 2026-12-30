@@ -8,16 +8,15 @@
 #include "modules/billing/api/AdminBillingController.hpp"
 
 #include <cstdint>
-
-#include <spdlog/spdlog.h>
+#include <utility>
 
 #include <nlohmann/json.hpp>
 
 #include "core/users/data/UserRepository.hpp"
 #include "modules/billing/Enabled.hpp"
+#include "modules/billing/api/AdminBillingRequests.hpp"
 #include "modules/billing/data/BillingMetricsRepository.hpp"
 #include "modules/billing/data/BillingRepository.hpp"
-#include "modules/billing/data/Wallet.hpp"
 #include "modules/billing/domain/Billing.hpp"
 #include "modules/billing/emails/BillingEmails.hpp"
 #include "platform/http/Guards.hpp"
@@ -39,22 +38,15 @@ void AdminBillingController::listPayments(const HttpRequestPtr& req,
     API_REQUIRE_ADMIN(req, callback);
     const auto page = parse_page_params(req, /*default_limit=*/50, /*max_limit=*/200);
 
-    Repositories::PaymentRepository::Filters f;
-    const auto status_param = req->getParameter("status");
-    if (!status_param.empty())
-        f.status = status_param;
-    const auto user_id_param = req->getParameter("user_id");
-    if (!user_id_param.empty()) {
-        if (!is_valid_uuid(user_id_param)) {
-            callback(ErrorResponse::bad_request("invalid_user_id", "user_id filter is not a valid UUID"));
-            return;
-        }
-        f.user_id = user_id_param;
+    const auto filters = parse_payment_filters(req->getParameter("status"), req->getParameter("user_id"));
+    if (!filters) {
+        callback(ErrorResponse::bad_request("invalid_user_id", "user_id filter is not a valid UUID"));
+        return;
     }
 
     with_repo_errors(callback, "admin billing listPayments", [&] {
         Repositories::PaymentRepository repo;
-        auto result = repo.list_filtered(f, page.limit, page.offset);
+        auto result = repo.list_filtered(*filters, page.limit, page.offset);
         callback(Response::paginated(to_json_array(result.entries), result.total, page.limit, page.offset));
     });
 }
@@ -83,30 +75,15 @@ void AdminBillingController::createPackage(const HttpRequestPtr& req,
         return;
 
     Validation::Errors errs;
-    Validation::require(errs, body, "title");
-    Validation::string_length(errs, body, "title", 1, 200);
-    Validation::require(errs, body, "amount_cents");
-    if (body.contains("amount_cents") && !body["amount_cents"].is_null() &&
-        (!body["amount_cents"].is_number_integer() || body["amount_cents"].get<std::int64_t>() <= 0))
-        errs.add("amount_cents", "invalid", "amount_cents must be a positive integer");
-    Validation::require(errs, body, "credits");
-    if (body.contains("credits") && !body["credits"].is_null() &&
-        (!body["credits"].is_number_integer() || body["credits"].get<std::int64_t>() <= 0))
-        errs.add("credits", "invalid", "credits must be a positive integer");
+    const auto request = parse_new_package(body, errs);
     if (errs.any()) {
         callback(Validation::response_400(errs));
         return;
     }
-    const bool active = body.value("active", true);
-    const int sort = body.value("sort", 0);
 
     with_repo_errors(callback, "admin billing createPackage", [&] {
         Repositories::PackageRepository repo;
-        auto created = repo.create(body["title"].get<std::string>(),
-                                   body["amount_cents"].get<std::int64_t>(),
-                                   body["credits"].get<std::int64_t>(),
-                                   active,
-                                   sort);
+        auto created = repo.create(request.title, request.amount_cents, request.credits, request.active, request.sort);
         Security::Audit::record(actor_of(req),
                                 "billing.package.create",
                                 "billing_package",
@@ -128,39 +105,13 @@ void AdminBillingController::updatePackage(const HttpRequestPtr& req,
     if (!Validation::parse_body(req, body, callback))
         return;
 
-    std::optional<std::string> title;
-    std::optional<std::int64_t> amount_cents;
-    std::optional<std::int64_t> credits;
-    std::optional<bool> active;
-    std::optional<int> sort;
-
     Validation::Errors errs;
-    if (body.contains("title") && !body["title"].is_null()) {
-        Validation::string_length(errs, body, "title", 1, 200);
-        if (!errs.any())
-            title = body["title"].get<std::string>();
-    }
-    if (body.contains("amount_cents") && !body["amount_cents"].is_null()) {
-        if (!body["amount_cents"].is_number_integer() || body["amount_cents"].get<std::int64_t>() <= 0)
-            errs.add("amount_cents", "invalid", "amount_cents must be a positive integer");
-        else
-            amount_cents = body["amount_cents"].get<std::int64_t>();
-    }
-    if (body.contains("credits") && !body["credits"].is_null()) {
-        if (!body["credits"].is_number_integer() || body["credits"].get<std::int64_t>() <= 0)
-            errs.add("credits", "invalid", "credits must be a positive integer");
-        else
-            credits = body["credits"].get<std::int64_t>();
-    }
-    if (body.contains("active") && body["active"].is_boolean())
-        active = body["active"].get<bool>();
-    if (body.contains("sort") && body["sort"].is_number_integer())
-        sort = body["sort"].get<int>();
+    const auto patch = parse_package_patch(body, errs);
     if (errs.any()) {
         callback(Validation::response_400(errs));
         return;
     }
-    if (!title && !amount_cents && !credits && !active && !sort) {
+    if (patch.empty()) {
         callback(ErrorResponse::bad_request("empty_patch",
                                             "Provide at least one of title / amount_cents / credits / active / sort"));
         return;
@@ -168,7 +119,7 @@ void AdminBillingController::updatePackage(const HttpRequestPtr& req,
 
     with_repo_errors(callback, "admin billing updatePackage", [&] {
         Repositories::PackageRepository repo;
-        auto updated = repo.update(id, title, amount_cents, credits, active, sort);
+        auto updated = repo.update(id, patch.title, patch.amount_cents, patch.credits, patch.active, patch.sort);
         Security::Audit::record(actor_of(req), "billing.package.update", "billing_package", id);
         callback(Response::ok({{"data", json(updated)}}));
     });
@@ -212,42 +163,22 @@ void AdminBillingController::updateSettings(const HttpRequestPtr& req,
         return;
 
     Validation::Errors errs;
-    Validation::require(errs, body, "credits_per_unit");
-    if (body.contains("credits_per_unit") && !body["credits_per_unit"].is_null() &&
-        (!body["credits_per_unit"].is_number_integer() || body["credits_per_unit"].get<std::int64_t>() <= 0))
-        errs.add("credits_per_unit", "invalid", "credits_per_unit must be a positive integer");
-    Validation::require(errs, body, "min_amount_cents");
-    if (body.contains("min_amount_cents") && !body["min_amount_cents"].is_null() &&
-        (!body["min_amount_cents"].is_number_integer() || body["min_amount_cents"].get<std::int64_t>() <= 0))
-        errs.add("min_amount_cents", "invalid", "min_amount_cents must be a positive integer");
-    Validation::require(errs, body, "max_amount_cents");
-    if (body.contains("max_amount_cents") && !body["max_amount_cents"].is_null() &&
-        (!body["max_amount_cents"].is_number_integer() || body["max_amount_cents"].get<std::int64_t>() <= 0))
-        errs.add("max_amount_cents", "invalid", "max_amount_cents must be a positive integer");
-    // The cross-field bound only makes sense once both individual fields
-    // already checked out — deliberately gated on !errs.any(), unlike the
-    // independent per-field checks above.
-    if (!errs.any() && body["max_amount_cents"].get<std::int64_t>() < body["min_amount_cents"].get<std::int64_t>())
-        errs.add("max_amount_cents", "below_min", "max_amount_cents must be >= min_amount_cents");
+    const auto request = parse_settings(body, errs);
     if (errs.any()) {
         callback(Validation::response_400(errs));
         return;
     }
 
-    const auto credits_per_unit = body["credits_per_unit"].get<std::int64_t>();
-    const auto min_amount_cents = body["min_amount_cents"].get<std::int64_t>();
-    const auto max_amount_cents = body["max_amount_cents"].get<std::int64_t>();
-
     with_repo_errors(callback, "admin billing updateSettings", [&] {
         Repositories::BillingSettingsRepository repo;
-        auto updated = repo.update(credits_per_unit, min_amount_cents, max_amount_cents);
+        auto updated = repo.update(request.credits_per_unit, request.min_amount_cents, request.max_amount_cents);
         Security::Audit::record(actor_of(req),
                                 "billing.settings.update",
                                 "billing_settings",
                                 "1",
-                                {{"credits_per_unit", credits_per_unit},
-                                 {"min_amount_cents", min_amount_cents},
-                                 {"max_amount_cents", max_amount_cents}});
+                                {{"credits_per_unit", request.credits_per_unit},
+                                 {"min_amount_cents", request.min_amount_cents},
+                                 {"max_amount_cents", request.max_amount_cents}});
         callback(Response::ok({{"data", json(updated)}}));
     });
 }
@@ -265,46 +196,30 @@ void AdminBillingController::adjustWallet(const HttpRequestPtr& req,
         return;
 
     Validation::Errors errs;
-    Validation::require(errs, body, "delta_credits");
-    if (!errs.any() && !body["delta_credits"].is_number_integer())
-        errs.add("delta_credits", "not_integer", "delta_credits must be an integer");
-    Validation::require(errs, body, "note");
-    Validation::string_length(errs, body, "note", 1, 2000);
+    const auto adjustment = parse_adjustment(body, errs);
     if (errs.any()) {
         callback(Validation::response_400(errs));
         return;
     }
-    const std::int64_t delta_credits = body["delta_credits"].get<std::int64_t>();
-    const std::string note = body["note"].get<std::string>();
-    // Optional, default false — silently ignored if present but not a
-    // JSON boolean, same convention as updatePackage's `active` field.
-    const bool notify = body.contains("notify") && body["notify"].is_boolean() && body["notify"].get<bool>();
     const std::string admin_id = actor_of(req);
 
-    // Set ONLY when notify was requested AND Billing::adjust + the audit
-    // write both already succeeded — consumed by the after_fn below.
-    // Every earlier error path (validation, malformed id, ZeroAdjustment,
-    // InsufficientBalance, unknown user/admin) leaves this unset, so
-    // nothing dispatches for those.
-    std::optional<Billing::CreditResult> adjust_result;
+    auto adjustments = adjustments_();
+    // Set only when notify was requested and the adjust and audit writes
+    // already succeeded; every earlier error path leaves it unset.
+    std::optional<std::int64_t> notify_balance;
 
     with_repo_errors(
         callback,
         "admin billing adjustWallet",
         [&] {
-            auto result = Billing::adjust(id, delta_credits, note, admin_id);
-            Security::Audit::record(
-                admin_id, "billing.wallet.adjust", "user", id, {{"delta_credits", delta_credits}, {"note", note}});
+            const auto result = adjustments.apply(admin_id, id, adjustment);
             callback(Response::ok({{"data", {{"balance", result.balance}, {"credited", result.credited}}}}));
-            if (notify)
-                adjust_result = result;
+            if (adjustment.notify)
+                notify_balance = result.balance;
         },
         [&] {
-            if (!adjust_result)
-                return;
-            auto user = load_user_for_adjustment_email(id);
-            if (user)
-                Email::BillingEmails::adjustment(*user, delta_credits, note, adjust_result->balance);
+            if (notify_balance)
+                adjustments.notify(id, adjustment, *notify_balance);
         });
 }
 
@@ -318,23 +233,21 @@ void AdminBillingController::metrics(const HttpRequestPtr& req,
     // against a fixed allow-list BEFORE it ever reaches
     // MetricsWindow::for_period / SQL, same discipline as every other
     // client-supplied enum in this controller (e.g. listPayments' ?status=).
-    std::string period = req->getParameter("period");
-    if (period.empty())
-        period = "week";
-    if (period != "day" && period != "week" && period != "month") {
+    const auto period = parse_metrics_period(req->getParameter("period"));
+    if (!period) {
         callback(ErrorResponse::bad_request("invalid_period", "period must be one of: day, week, month"));
         return;
     }
 
     with_repo_errors(callback, "admin billing metrics", [&] {
-        // Current rate, same source BillingController::billing_limits() uses
+        // Current rate, same source Billing::Checkout::limits() uses
         // for a live top-up — see BillingMetricsRepository.hpp's file doc
         // comment for why the repository itself doesn't read billing_settings.
         Repositories::BillingSettingsRepository settings_repo;
         const auto settings = settings_repo.get();
 
         Repositories::BillingMetricsRepository repo;
-        const auto w = Repositories::MetricsWindow::for_period(period);
+        const auto w = Repositories::MetricsWindow::for_period(*period);
         auto m = repo.get(w, settings.credits_per_unit);
 
         json series = json::array();
@@ -360,7 +273,7 @@ void AdminBillingController::metrics(const HttpRequestPtr& req,
         json conversion = {
             {"created", m.conversion_created}, {"captured", m.conversion_captured}, {"rate", m.conversion_rate}};
 
-        json data = {{"period", period},
+        json data = {{"period", *period},
                      {"revenue_cents", m.revenue_cents},
                      {"payments_count", m.payments_count},
                      {"avg_payment_cents", m.avg_payment_cents},
@@ -389,17 +302,18 @@ std::string AdminBillingController::actor_of(const HttpRequestPtr& req) {
     return p ? p->subject : std::string{};
 }
 
-std::optional<Domain::User> AdminBillingController::load_user_for_adjustment_email(const std::string& user_id) {
-    try {
-        Repositories::UserRepository users;
-        auto u = users.find(user_id);
-        if (!u)
-            spdlog::warn("billing email: user {} not found for adjustment notice — skipping", user_id);
-        return u;
-    } catch (const std::exception& e) {
-        spdlog::warn("billing email: failed to load user {} for adjustment notice: {}", user_id, e.what());
-        return std::nullopt;
-    }
+Billing::WalletAdjustments AdminBillingController::adjustments_() {
+    Billing::AdjustmentPorts ports;
+    ports.audit = [](const std::string& actor_id,
+                     const std::string& action,
+                     const std::string& target_type,
+                     const std::string& target_id,
+                     const json& details) {
+        Security::Audit::record(actor_id, action, target_type, target_id, details);
+    };
+    ports.find_user = [](const std::string& user_id) { return Repositories::UserRepository{}.find(user_id); };
+    ports.send_notice = &Email::BillingEmails::adjustment;
+    return Billing::WalletAdjustments(store_, std::move(ports));
 }
 
 }  // namespace Api

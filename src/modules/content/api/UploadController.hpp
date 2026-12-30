@@ -27,20 +27,20 @@
 
 #include <functional>
 #include <string>
-#include <string_view>
 
 #include <drogon/HttpController.h>
 
 #include <nlohmann/json_fwd.hpp>
+
+#include "modules/content/app/Uploads.hpp"
 
 namespace Api {
 
 using namespace drogon;
 using json = nlohmann::json;
 
-// Cheap magic-number sniff: confirm the bytes actually match the claimed image
-// type, so a .jpg that's really HTML/script can't be stored and served back.
-bool image_bytes_match(const std::string& ext, std::string_view b);
+// The magic-number sniff, under the name its tests use.
+using Content::image_bytes_match;
 
 class UploadController : public HttpController<UploadController> {
 public:
@@ -86,15 +86,6 @@ private:
     // after responding — callers `if (!require_storage(callback)) return;`,
     // same contract as the Api::require_* guards.
     static bool require_storage(const std::function<void(const HttpResponsePtr&)>& callback);
-
-    // The single extension → MIME table (uploads are raster images only; SVG
-    // intentionally excluded: it can carry inline <script> → stored XSS when
-    // served same-origin). Lowercases its input; empty result = unknown ext.
-    static std::string mime_for_ext(std::string ext);
-
-    // Extension → content type for listings/serving; unknown extensions map to
-    // application/octet-stream (which serveUpload treats as "not servable").
-    static std::string content_type_for(const std::string& name);
 };
 
 }  // namespace Api

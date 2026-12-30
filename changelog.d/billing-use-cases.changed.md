@@ -1,0 +1,1 @@
+Billing rules moved to `modules/billing/app` (checkout, webhook, e-mail notices, wallet adjustments) behind `BillingStore`; codes, messages and transaction boundaries are unchanged, and an unexpected error while pricing a top-up now answers with the standard 500 body.

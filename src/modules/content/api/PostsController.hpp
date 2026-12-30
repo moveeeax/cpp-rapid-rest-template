@@ -16,19 +16,15 @@
 
 #pragma once
 
-#include <chrono>
 #include <functional>
 #include <optional>
 #include <string>
-#include <vector>
 
 #include <drogon/HttpController.h>
 
 #include <nlohmann/json_fwd.hpp>
 
-#include "modules/content/data/PostRepository.hpp"
 #include "modules/content/domain/Post.hpp"
-#include "platform/http/Validation.hpp"
 
 namespace Api {
 
@@ -66,11 +62,6 @@ public:
                     std::function<void(const HttpResponsePtr&)>&& callback,
                     const std::string& id);
 
-    // Draft preview: a stateless HMAC token (purpose=preview, sub=post id,
-    // 1h TTL). Reusable within its TTL, nothing stored server-side; the link
-    // works for anyone holding it — that's the point of "send to my phone".
-    static constexpr std::chrono::seconds kPreviewTtl{3600};
-
     void previewToken(const HttpRequestPtr& req,
                       std::function<void(const HttpResponsePtr&)>&& callback,
                       const std::string& id);
@@ -86,32 +77,6 @@ public:
     void publicGetPost(const HttpRequestPtr& req,
                        std::function<void(const HttpResponsePtr&)>&& callback,
                        const std::string& slug);
-
-private:
-    // Validate the "tags" field (optional array of non-empty keyword strings,
-    // stored comma-joined so commas/line-breaks are rejected). Only call when
-    // the body carries "tags"; adds to @p errs on any problem.
-    static std::vector<std::string> validate_tags(const json& body, Validation::Errors& errs);
-
-    // Validate every field PRESENT in the body (type, length, enum, slug
-    // format). Shared by create (POST) and the partial update (PATCH); neither
-    // requires a field here — presence is the caller's concern.
-    static void validate_present_fields(const json& body, Validation::Errors& errs);
-
-    // POST create: slug + title required, omitted optionals take defaults.
-    static bool read_input(const json& body,
-                           Repositories::PostInput& in,
-                           const std::function<void(const HttpResponsePtr&)>& callback);
-
-    // PATCH update: seed @p in from the EXISTING post, then overlay ONLY the
-    // fields present in the body. An omitted field keeps its current value —
-    // crucially, omitting "status" no longer unpublishes the post and drops
-    // its published_at (PostRepository::update derives published_at from the
-    // status it's handed). Absent-key vs explicit-null are both "keep".
-    static bool merge_input(const json& body,
-                            const Domain::Post& existing,
-                            Repositories::PostInput& in,
-                            const std::function<void(const HttpResponsePtr&)>& callback);
 };
 
 }  // namespace Api

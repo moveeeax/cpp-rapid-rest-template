@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <fstream>
+#include <iterator>
 #include <pqxx/pqxx>
 #include <regex>
 #include <set>
@@ -83,24 +84,46 @@ std::vector<MigrationFile> MigrationRunner::scan_migrations() {
         return migrations;
     }
 
-    for (const auto& entry : fs::directory_iterator(migrations_dir)) {
-        if (!entry.is_regular_file())
-            continue;
+    // Core and platform files lie in the root; a module keeps its own under
+    // modules/<name>/, so that removing the module removes its schema too.
+    std::vector<fs::path> directories{fs::path(migrations_dir)};
+    const fs::path modules = fs::path(migrations_dir) / "modules";
+    if (fs::is_directory(modules)) {
+        for (const auto& entry : fs::directory_iterator(modules)) {
+            if (entry.is_directory())
+                directories.push_back(entry.path());
+        }
+    }
 
-        std::string filename = entry.path().filename().string();
-        std::smatch match;
-        if (std::regex_match(filename, match, pattern)) {
-            MigrationFile mf;
-            mf.version = std::stoi(match[1].str());
-            mf.name = filename;
-            mf.path = entry.path();
-            migrations.push_back(mf);
+    for (const auto& directory : directories) {
+        for (const auto& entry : fs::directory_iterator(directory)) {
+            if (!entry.is_regular_file())
+                continue;
+
+            std::string filename = entry.path().filename().string();
+            std::smatch match;
+            if (std::regex_match(filename, match, pattern)) {
+                MigrationFile mf;
+                mf.version = std::stoi(match[1].str());
+                mf.name = filename;
+                mf.path = entry.path();
+                migrations.push_back(mf);
+            }
         }
     }
 
     std::sort(migrations.begin(), migrations.end(), [](const MigrationFile& a, const MigrationFile& b) {
         return a.version < b.version;
     });
+    // The version is the key in schema_migrations: a second file with the same
+    // number would silently never run.
+    const auto twin =
+        std::adjacent_find(migrations.begin(), migrations.end(), [](const MigrationFile& a, const MigrationFile& b) {
+            return a.version == b.version;
+        });
+    if (twin != migrations.end())
+        throw std::runtime_error("Two migrations have version " + std::to_string(twin->version) + ": " + twin->name +
+                                 " and " + std::next(twin)->name);
 
     return migrations;
 }
