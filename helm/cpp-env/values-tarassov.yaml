@@ -1,0 +1,108 @@
+# ═══════════════════════════════════════════════════════════════
+# cpp-rapid-rest-template.tarassov.me — the template on the shared infra of
+# the tarassov.me cluster (arm64).
+#
+#   Postgres  CNPG cluster `postgresql` in ns `db`: own role
+#             `cpp-rapid-rest-template`, own database `cpp_rapid_rest_template`
+#   Redis     the Sentinel Redis in ns `redis`, own logical DB 4
+#   Mail      Mailpit in this namespace, not published
+#             (kubectl port-forward svc/mailpit 8025)
+#
+# The frontend is the only public entry point and proxies /api to the API.
+# Secrets are not here; pass them at install:
+#
+#   helm dependency build helm/cpp-env
+#   helm upgrade --install cpp-rapid-rest-template helm/cpp-env \
+#     -n cpp-rapid-rest-template --create-namespace \
+#     -f helm/cpp-env/values-tarassov.yaml \
+#     --set cpp-api.externalDatabase.password="$DB_PASS" \
+#     --set cpp-worker.externalDatabase.password="$DB_PASS" \
+#     --set cpp-api.externalRedis.password="$REDIS_PASS" \
+#     --set cpp-worker.externalRedis.password="$REDIS_PASS" \
+#     --set cpp-api.auth.jwtSecret="$JWT_SECRET" \
+#     --set cpp-worker.auth.jwtSecret="$JWT_SECRET" \
+#     --set cpp-api.image.tag="$TAG" --set cpp-worker.image.tag="$TAG" \
+#     --set cpp-frontend.image.tag="$TAG"
+# ═══════════════════════════════════════════════════════════════
+
+env: tarassov
+baseDomain: tarassov.me
+
+# The umbrella's api.<env>/app.<env> pair is replaced by one host below.
+ingress:
+  enabled: false
+
+postgres:
+  enabled: false
+redis:
+  enabled: false
+kafka:
+  enabled: false
+jaeger:
+  enabled: false
+mailpit:
+  enabled: true
+
+cpp-api:
+  externalDatabase:
+    host: postgresql-rw.db.svc.cluster.local
+    name: cpp_rapid_rest_template
+    user: cpp-rapid-rest-template
+    replicaHost: postgresql-ro.db.svc.cluster.local
+  externalRedis:
+    url: "tcp://redis-redis-ha.redis.svc.cluster.local:6379"
+    useSentinel: true
+    masterName: mymaster
+    sentinelNodes: "redis-redis-ha-announce-0.redis.svc.cluster.local:26379,redis-redis-ha-announce-1.redis.svc.cluster.local:26379,redis-redis-ha-announce-2.redis.svc.cluster.local:26379"
+    db: 4
+  externalKafka:
+    enabled: false
+  app:
+    baseUrl: "https://cpp-rapid-rest-template.tarassov.me"
+    name: "C++ REST Template"
+  content:
+    enabled: true
+  # Registration is open to the internet. Two proxies are in front: the
+  # ingress and the frontend nginx.
+  rateLimit:
+    enabled: true
+    trustProxy: true
+    trustedProxyCount: 2
+  tracing:
+    enabled: false
+
+cpp-worker:
+  externalDatabase:
+    host: postgresql-rw.db.svc.cluster.local
+    name: cpp_rapid_rest_template
+    user: cpp-rapid-rest-template
+    replicaHost: postgresql-ro.db.svc.cluster.local
+  externalRedis:
+    url: "tcp://redis-redis-ha.redis.svc.cluster.local:6379"
+    useSentinel: true
+    masterName: mymaster
+    sentinelNodes: "redis-redis-ha-announce-0.redis.svc.cluster.local:26379,redis-redis-ha-announce-1.redis.svc.cluster.local:26379,redis-redis-ha-announce-2.redis.svc.cluster.local:26379"
+    db: 4
+  app:
+    baseUrl: "https://cpp-rapid-rest-template.tarassov.me"
+    name: "C++ REST Template"
+  tracing:
+    enabled: false
+
+cpp-frontend:
+  ingress:
+    enabled: true
+    className: nginx
+    annotations:
+      external-dns.alpha.kubernetes.io/target: "130.61.33.156"
+    certManager:
+      clusterIssuer: letsencrypt-prod
+    hosts:
+      - host: cpp-rapid-rest-template.tarassov.me
+        paths:
+          - path: /
+            pathType: Prefix
+    tls:
+      - secretName: cpp-rapid-rest-template-tls
+        hosts:
+          - cpp-rapid-rest-template.tarassov.me
