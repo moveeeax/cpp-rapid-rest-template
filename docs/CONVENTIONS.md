@@ -112,15 +112,15 @@ Per handler:
 7. **`callback(...)` exactly once on every path**, including early returns and
    the guard expansions.
 
-## 5. Route registry + OpenAPI
+## 5. Routes + OpenAPI
 
-- Add the route to `Api::get_endpoints()` in **`src/app/Endpoints.hpp`** (NOT
-  `Api.hpp`) for every `ADD_METHOD_TO`.
-- Add the `#include "modules/<entities>/api/<Entity>Controller.hpp"` to `src/app/Api.hpp`.
-- Add the path block + `components/schemas/<Entity>` to `docs/openapi.yaml`
-  (hand-edited). Run `python3 scripts/gates openapi-drift` — it verifies
-  `(method, path)` parity (it does **not** check schema bodies, so review
-  those by eye).
+- Include the controller from `src/app/Api.hpp`. There is no route list to edit:
+  `/` and `--print-routes` ask Drogon.
+- Add the path block and `components/schemas/<Entity>` to `docs/openapi.yaml`
+  (hand-edited). `python3 scripts/gates openapi-drift` compares the controllers
+  with the spec by `(method, path)`; it does **not** check schema bodies, so
+  review those by eye.
+- A new feature also gets a `Module.cpp` (docs/MODULES.md).
 
 ## 6. Frontend — `frontend/`
 
@@ -159,7 +159,7 @@ Keep handlers readable and the flow visible in one file.
 These don't fall out of reading the code; they were learned the hard way.
 
 1. **Header-only for leaves/templates; heavy module bodies in `app_core` `.cpp` (ADR 0003, amended 2026-08-22).** Leaf utilities, domain structs and ALL template code stay in `.hpp`. Heavy modules get their non-template bodies de-inlined into a paired `src/<dir>/Foo.cpp` compiled ONCE into the `app_core` STATIC library — CMake GLOBs `src/**/*.cpp` (everything except `app/main.cpp` / `app/worker_main.cpp`, which stay per-binary), so a new module `.cpp` links with no CMake edit. De-inlined so far: billing (`Wallet`, `PayPalClient`, `BillingController`, `AdminBillingController`, `BillingEmails`), `core/Core`, `api/Middleware`, `api/Api`, and the utils hubs (`Config`, `Strings`, `ErrorResponse`, `Crypto` — template accessors like `Config::get<T>` stay in the header); Drogon route macros (`ADD_METHOD_TO` / `METHOD_LIST_*`) always stay in the controller `.hpp` — the route gates grep only headers.
-2. **`Api::get_endpoints()` (`src/app/Endpoints.hpp`) is the single source of truth for routes.** After an `ADD_METHOD_TO(...)`, add the matching line there, or the `openapi-drift` gate fails CI and `--print-routes` won't show it. Controllers include `platform/http/Guards.hpp` + `platform/http/RequestUtils.hpp` but NOT `app/Api.hpp` (cycle).
+2. **The controllers are the route list.** `openapi-drift` fails CI when a route and the spec disagree. Controllers include `platform/http/Guards.hpp` + `platform/http/RequestUtils.hpp` but NOT `app/Api.hpp` (cycle).
 3. **JSON: nlohmann::json only, never jsoncpp.** Drogon uses jsoncpp internally, but project code is all nlohmann. Parse with `json::parse(req->body())`, respond with `data.dump()` + `CT_APPLICATION_JSON`. **Never call `req->getJsonObject()`.**
 4. **`AUTH_MODE=none` by default** — every endpoint public. On any mutating endpoint add a guard from `platform/http/Guards.hpp` (`API_REQUIRE_ADMIN` / `API_REQUIRE_PRINCIPAL`) or `Security::Auth::require_role(...)`, or document why it's public.
 5. **`Core::initialize()` has a strict init order:** Config → Observability → Database → Migrations → Cache → Storage → Messaging → Tasks → Security → Jobs → Mailer; shutdown is the reverse. Don't reorder (Cache uses Observability metrics; Database depends on Config).

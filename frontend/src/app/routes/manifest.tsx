@@ -1,7 +1,9 @@
-import { lazy, type ReactElement } from 'react';
+import { lazy } from 'react';
 import { Shield, ScrollText } from 'lucide-react';
 
 import { Permission } from '@/core/users/lib/permissions';
+import type { RouteEntry, RouteGuard } from '@/platform/lib/module';
+import { modules } from '@/app/modules';
 
 import { HomePage } from '@/app/pages/Home';
 import { AboutPage } from '@/app/pages/About';
@@ -17,9 +19,6 @@ import { ChangeEmailPage } from '@/core/account/pages/ChangeEmail';
 import { RequestResetPage } from '@/core/auth/pages/RequestReset';
 import { ResetPasswordPage } from '@/core/auth/pages/ResetPassword';
 import { JoinFromInvitePage } from '@/core/auth/pages/JoinFromInvite';
-import { BillingPage } from '@/modules/billing/pages/Billing';
-import { BillingReturnPage } from '@/modules/billing/pages/BillingReturn';
-import { BillingCancelPage } from '@/modules/billing/pages/BillingCancel';
 
 // Admin pages are code-split: a logged-out visitor on /login should not pull
 // the whole admin bundle. React.lazy needs a module with a `default` export,
@@ -47,16 +46,6 @@ const AdminJobsPage = lazy(() =>
 const AdminAuditPage = lazy(() =>
   import('@/core/admin/pages/Audit').then((m) => ({ default: m.AdminAuditPage })),
 );
-const AdminPostsPage = lazy(() =>
-  import('@/modules/content/pages/Posts').then((m) => ({ default: m.AdminPostsPage })),
-);
-const AdminMediaPage = lazy(() =>
-  import('@/modules/content/pages/Media').then((m) => ({ default: m.AdminMediaPage })),
-);
-const AdminBillingPage = lazy(() =>
-  import('@/modules/billing/pages/admin/Billing').then((m) => ({ default: m.AdminBillingPage })),
-);
-
 /**
  * Single routes manifest — THE source of truth for both:
  *   - App.tsx, which renders <Route>s grouped by `guard`, and
@@ -82,19 +71,7 @@ const AdminBillingPage = lazy(() =>
  * bit; admin routes imply Permission.Administer via their guard, so they
  * don't repeat it.
  */
-export type RouteGuard = 'public' | 'auth' | 'confirmed' | 'admin';
-
-export interface RouteEntry {
-  path: string;
-  element: ReactElement;
-  guard: RouteGuard;
-  /** When present, the route shows up in the top nav with this label. */
-  navLabel?: string;
-  /** Optional lucide icon component rendered before the nav label. */
-  navIcon?: React.ComponentType<{ className?: string }>;
-  /** Extra permission bit a non-admin route must carry (rare). */
-  requirePermission?: number;
-}
+export type { RouteEntry, RouteGuard };
 
 export const routes: RouteEntry[] = [
   // ── Public ────────────────────────────────────────────────────────────
@@ -128,16 +105,6 @@ export const routes: RouteEntry[] = [
   { path: '/account', element: <ProfilePage />, guard: 'confirmed' },
   { path: '/account/change-password', element: <ChangePasswordPage />, guard: 'confirmed' },
   { path: '/account/change-email', element: <ChangeEmailPage />, guard: 'confirmed' },
-  // Billing (wallet / PayPal top-up). No navLabel — the wallet-balance
-  // indicator in Nav's account cluster is the entry point (it only renders
-  // when GET /billing/wallet succeeds, i.e. when the billing module is
-  // enabled on the backend, so a disabled module leaves zero dangling UI).
-  // /billing/return and /billing/cancel are PayPal's redirect targets
-  // (billing.paypal.return_url / cancel_url, docs/CONFIG.md).
-  { path: '/billing', element: <BillingPage />, guard: 'confirmed' },
-  { path: '/billing/return', element: <BillingReturnPage />, guard: 'confirmed' },
-  { path: '/billing/cancel', element: <BillingCancelPage />, guard: 'confirmed' },
-
   // ── Admin — gated by Permission.Administer (0x40000000 sentinel) ────────
   {
     path: '/admin',
@@ -165,11 +132,7 @@ export const routes: RouteEntry[] = [
     navLabel: 'Audit',
     navIcon: ScrollText,
   },
-  { path: '/admin/posts', element: <AdminPostsPage />, guard: 'admin' },
-  { path: '/admin/media', element: <AdminMediaPage />, guard: 'admin' },
-  // No navLabel — tiles-only (the /admin dashboard tile is
-  // the entry point, not the top nav).
-  { path: '/admin/billing', element: <AdminBillingPage />, guard: 'admin' },
+  ...modules.flatMap((m) => m.routes),
 ];
 
 /** The permission a guard implies, for nav-link filtering in Nav.tsx. */

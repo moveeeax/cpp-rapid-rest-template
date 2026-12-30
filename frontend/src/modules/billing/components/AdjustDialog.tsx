@@ -9,7 +9,7 @@ import { useToast } from '@/platform/components/ui/toaster';
 import { useApiMutation } from '@/platform/hooks/useApiMutation';
 import { useErrorToast } from '@/platform/hooks/useErrorToast';
 import { api } from '@/platform/lib/api/client';
-import { qk } from '@/platform/lib/api/queryKeys';
+import { billingKeys } from '@/modules/billing/lib/queryKeys';
 import type { AdjustResponse } from '@/platform/lib/api/types';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -49,7 +49,7 @@ export function AdjustDialog({
         body: { delta_credits: vars.delta_credits, note: vars.note, notify: vars.notify },
       }),
     {
-      invalidate: [qk.admin.billing.payments()],
+      invalidate: [billingKeys.admin.payments()],
       onSuccess: (res) => {
         const suffix = notify ? ' — user notified' : '';
         toast.success(

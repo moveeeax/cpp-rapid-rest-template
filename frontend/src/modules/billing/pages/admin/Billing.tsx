@@ -15,7 +15,7 @@ import { useApiMutation } from '@/platform/hooks/useApiMutation';
 import { useErrorToast } from '@/platform/hooks/useErrorToast';
 import { usePagedQuery } from '@/platform/hooks/usePagedQuery';
 import { api } from '@/platform/lib/api/client';
-import { qk } from '@/platform/lib/api/queryKeys';
+import { billingKeys } from '@/modules/billing/lib/queryKeys';
 import type {
   AdminPackageListResponse,
   AdminPackageResponse,
@@ -42,7 +42,7 @@ const PER_PAGE = 20;
  * dependency. GET /api/v1/admin/billing/metrics already serves everything a
  * dashboard needs (BillingMetricsResponse in docs/openapi.yaml: windowed
  * revenue/conversion/refunds, an outstanding-credits snapshot, and a
- * zero-filled time series), qk.admin.billing.metrics(period) is the ready
+ * zero-filled time series), billingKeys.admin.metrics(period) is the ready
  * query key, and lib/billingMetrics.ts holds the tested pure formatting
  * helpers — bring your own charting library and add the tab.
  */
@@ -143,7 +143,7 @@ function PackagesTab() {
   const [deleting, setDeleting] = useState<BillingPackage | null>(null);
 
   const { data, isLoading, error } = useQuery({
-    queryKey: qk.admin.billing.packages(),
+    queryKey: billingKeys.admin.packages(),
     queryFn: () => api.getJson<AdminPackageListResponse>('/api/v1/admin/billing/packages'),
   });
 
@@ -152,18 +152,18 @@ function PackagesTab() {
       api.postJson<AdminPackageResponse>('/api/v1/admin/billing/packages', {
         body: packageBody(form),
       }),
-    { invalidate: [qk.admin.billing.packages()], onSuccess: () => setCreating(false) },
+    { invalidate: [billingKeys.admin.packages()], onSuccess: () => setCreating(false) },
   );
   const update = useApiMutation(
     (vars: { id: string; form: PackageForm }) =>
       api.patchJson<AdminPackageResponse>(`/api/v1/admin/billing/packages/${vars.id}`, {
         body: packageBody(vars.form),
       }),
-    { invalidate: [qk.admin.billing.packages()], onSuccess: () => setEditing(null) },
+    { invalidate: [billingKeys.admin.packages()], onSuccess: () => setEditing(null) },
   );
   const remove = useApiMutation(
     (id: string) => api.deleteJson<MessageResponse>(`/api/v1/admin/billing/packages/${id}`),
-    { invalidate: [qk.admin.billing.packages()], onSuccess: () => setDeleting(null) },
+    { invalidate: [billingKeys.admin.packages()], onSuccess: () => setDeleting(null) },
   );
   useErrorToast(create.error ?? update.error ?? remove.error);
 
@@ -375,7 +375,7 @@ function PaymentsTab() {
   const [status, setStatus] = useState<'' | Payment['status']>('');
 
   const { data, isLoading, error, isPlaceholderData, page, setPage, totalPages } = usePagedQuery({
-    queryKey: qk.admin.billing.payments(status),
+    queryKey: billingKeys.admin.payments(status),
     queryFn: ({ limit, offset }) =>
       api.getJson<AdminPaymentListResponse>('/api/v1/admin/billing/payments', {
         query: { limit, offset, ...(status ? { status } : {}) },
@@ -451,7 +451,7 @@ function PaymentsTab() {
 function SettingsTab() {
   const toast = useToast();
   const { data, isLoading, error } = useQuery({
-    queryKey: qk.admin.billing.settings(),
+    queryKey: billingKeys.admin.settings(),
     queryFn: () => api.getJson<BillingSettingsResponse>('/api/v1/admin/billing/settings'),
   });
 
@@ -459,7 +459,7 @@ function SettingsTab() {
     (body: { credits_per_unit: number; min_amount_cents: number; max_amount_cents: number }) =>
       api.putJson<BillingSettingsResponse>('/api/v1/admin/billing/settings', { body }),
     {
-      invalidate: [qk.admin.billing.settings()],
+      invalidate: [billingKeys.admin.settings()],
       onSuccess: () => toast.success('Settings saved.'),
     },
   );

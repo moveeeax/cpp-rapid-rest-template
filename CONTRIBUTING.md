@@ -18,7 +18,7 @@ This wires `.pre-commit-config.yaml` into a git hook. Each commit runs:
 - YAML / JSON parse validation.
 - A large-file guard (rejects blobs > 512 KiB).
 - `gitleaks` — secret-scanning over the staged diff.
-- `gates openapi-drift` — only when `src/app/Endpoints.hpp` or
+- `gates openapi-drift` — only when a controller's routes or
   `docs/openapi.yaml` is touched. Verifies `(method, path)` tuples match
   on both sides; catches verb-only changes the path-only diff missed.
 - `gates lint-openapi` (Spectral) on `docs/openapi.yaml` — best-effort,

@@ -1,17 +1,15 @@
 import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { LogOut, Menu, Moon, Sun, Wallet, X } from 'lucide-react';
+import { LogOut, Menu, Moon, Sun, X } from 'lucide-react';
 
 import { Button } from '@/platform/components/ui/button';
 import { BRAND } from '@/platform/lib/brand';
 import { useLogout } from '@/core/auth/hooks/useAuthMutations';
 import { useMe } from '@/core/users/hooks/useMe';
-import { api } from '@/platform/lib/api/client';
-import { qk } from '@/platform/lib/api/queryKeys';
 import { cn } from '@/platform/lib/utils';
 import { userCan } from '@/core/users/lib/permissions';
 import { routes, guardPermission, type RouteEntry } from '@/app/routes/manifest';
+import { modules } from '@/app/modules';
 
 export function Nav() {
   const me = useMe();
@@ -20,17 +18,6 @@ export function Nav() {
   const navigate = useNavigate();
   const location = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
-
-  // Compact wallet-balance indicator next to the username in the account
-  // cluster — and, doubling as the billing feature gate: the billing module
-  // may be disabled (billing.enabled=false), in which case this call 404s.
-  // That's expected, not an error to surface, so the indicator (the SPA's
-  // only always-visible billing entry point) renders solely on isSuccess.
-  const walletQ = useQuery({
-    queryKey: qk.billing.wallet(),
-    queryFn: () => api.getJson('/api/v1/billing/wallet', { query: { limit: 1 } }),
-    enabled: !!user,
-  });
 
   // Minimal theme toggle: the .dark class drives Tailwind's dark: variants; the
   // initial class is set pre-paint by the inline script in index.html.
@@ -130,16 +117,7 @@ export function Nav() {
                 >
                   {user.full_name || user.email}
                 </Link>
-                {walletQ.isSuccess && (
-                  <Link
-                    to="/billing"
-                    aria-label="Wallet balance"
-                    className="flex items-center gap-1 rounded text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
-                  >
-                    <Wallet className="h-3.5 w-3.5" />
-                    {walletQ.data.data.balance.toLocaleString()}
-                  </Link>
-                )}
+                {modules.map(({ AccountLink }, i) => AccountLink && <AccountLink key={i} />)}
                 <Button size="sm" variant="ghost" aria-label="Log out" onClick={logoutAndRedirect}>
                   <LogOut className="h-4 w-4" />
                 </Button>
@@ -206,16 +184,11 @@ export function Nav() {
                 >
                   {user.full_name || user.email}
                 </Link>
-                {walletQ.isSuccess && (
-                  <Link
-                    to="/billing"
-                    aria-label="Wallet balance"
-                    onClick={() => setMenuOpen(false)}
-                    className="flex items-center gap-2 rounded px-2 py-2 text-muted-foreground hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  >
-                    <Wallet className="h-4 w-4" />
-                    {walletQ.data.data.balance.toLocaleString()} credits
-                  </Link>
+                {modules.map(
+                  ({ AccountLink }, i) =>
+                    AccountLink && (
+                      <AccountLink key={i} mobile onClick={() => setMenuOpen(false)} />
+                    ),
                 )}
                 <Button
                   variant="ghost"

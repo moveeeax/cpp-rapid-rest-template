@@ -16,14 +16,14 @@ import { useMe } from '@/core/users/hooks/useMe';
 import { api } from '@/platform/lib/api/client';
 import { qk } from '@/platform/lib/api/queryKeys';
 import type { UserDetailResponse } from '@/platform/lib/api/types';
-import { AdjustDialog } from '@/modules/billing/components/AdjustDialog';
+import { useModules } from '@/platform/lib/module';
 
 export function AdminUserDetailPage() {
   const { id = '' } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const toast = useToast();
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [adjusting, setAdjusting] = useState(false);
+  const modules = useModules();
   // Query-backed via the TanStack Query cache: the cache is empty for one
   // paint after a hard reload, which would briefly disable the
   // self-protection UI.
@@ -123,20 +123,7 @@ export function AdminUserDetailPage() {
           </form>
         </CardContent>
       </Card>
-      <Card>
-        <CardHeader>
-          <CardTitle>Wallet</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-2">
-          <p className="text-sm text-muted-foreground">
-            Manually credit or debit this user&apos;s wallet. The reason is recorded in the audit
-            log; optionally email the user.
-          </p>
-          <Button variant="outline" onClick={() => setAdjusting(true)}>
-            Adjust balance
-          </Button>
-        </CardContent>
-      </Card>
+      {modules.map(({ UserSection }, i) => UserSection && <UserSection key={i} user={user} />)}
       <Card>
         <CardHeader>
           <CardTitle className="text-destructive">Danger zone</CardTitle>
@@ -161,13 +148,6 @@ export function AdminUserDetailPage() {
           busy={remove.isPending}
           onConfirm={() => remove.mutate()}
           onClose={() => setConfirmDelete(false)}
-        />
-      )}
-      {adjusting && (
-        <AdjustDialog
-          initialUserId={user.id}
-          userLabel={user.email}
-          onClose={() => setAdjusting(false)}
         />
       )}
     </div>

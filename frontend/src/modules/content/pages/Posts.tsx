@@ -14,7 +14,7 @@ import { useApiMutation } from '@/platform/hooks/useApiMutation';
 import { useErrorToast } from '@/platform/hooks/useErrorToast';
 import { usePagedQuery } from '@/platform/hooks/usePagedQuery';
 import { api, csrfHeader } from '@/platform/lib/api/client';
-import { qk } from '@/platform/lib/api/queryKeys';
+import { contentKeys } from '@/modules/content/lib/queryKeys';
 
 const PER_PAGE = 20;
 
@@ -75,7 +75,7 @@ export function AdminPostsPage() {
   const filterKey = JSON.stringify({ q: qDebounced, status });
 
   const { data, isLoading, error, isPlaceholderData, page, setPage, totalPages } = usePagedQuery({
-    queryKey: qk.admin.posts(filterKey),
+    queryKey: contentKeys.posts(filterKey),
     queryFn: ({ limit, offset }) =>
       api.getJson<{ data: Post[]; total: number }>('/api/v1/posts', {
         query: {
@@ -126,7 +126,7 @@ export function AdminPostsPage() {
   const create = useApiMutation(
     (form: PostForm) => api.postJson<{ data: Post }>('/api/v1/posts', { body: form }),
     {
-      invalidate: [qk.admin.posts()],
+      invalidate: [contentKeys.posts()],
       onSuccess: () => setCreating(false),
     },
   );
@@ -135,13 +135,13 @@ export function AdminPostsPage() {
     (vars: { id: string; form: PostForm }) =>
       api.patchJson<{ data: Post }>(`/api/v1/posts/${vars.id}`, { body: vars.form }),
     {
-      invalidate: [qk.admin.posts()],
+      invalidate: [contentKeys.posts()],
       onSuccess: () => setEditing(null),
     },
   );
 
   const remove = useApiMutation((id: string) => api.deleteJson(`/api/v1/posts/${id}`), {
-    invalidate: [qk.admin.posts()],
+    invalidate: [contentKeys.posts()],
     onSuccess: () => setDeleting(null),
   });
 
