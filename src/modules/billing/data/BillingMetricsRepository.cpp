@@ -1,8 +1,10 @@
 #include "modules/billing/data/BillingMetricsRepository.hpp"
 
+#include <limits>
 #include <pqxx/pqxx>
 #include <utility>
 
+#include "modules/billing/domain/Money.hpp"
 #include "platform/db/Database.hpp"
 #include "platform/utils/Time.hpp"
 
@@ -67,7 +69,10 @@ BillingMetrics BillingMetricsRepository::get(const MetricsWindow& w, std::int64_
         // (the top-up flow) — see file doc comment.
         // credits_per_unit > 0 is a DB CHECK constraint (migration 008), but
         // guard anyway rather than trust that invariant across a boundary.
-        m.outstanding_value_cents = credits_per_unit > 0 ? (m.outstanding_credits * 100) / credits_per_unit : 0;
+        m.outstanding_value_cents = credits_per_unit > 0
+                                        ? Billing::mul_div(m.outstanding_credits, 100, credits_per_unit)
+                                              .value_or(std::numeric_limits<std::int64_t>::max())
+                                        : 0;
 
         // ── series: calendar-bucketed, LEFT JOINed so empty buckets are 0 ──
         auto series_rows = txn.exec_params(

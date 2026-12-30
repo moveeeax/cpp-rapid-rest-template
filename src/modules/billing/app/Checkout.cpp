@@ -4,6 +4,7 @@
 
 #include <spdlog/spdlog.h>
 
+#include "modules/billing/domain/Money.hpp"
 #include "platform/db/RepoErrors.hpp"
 #include "platform/http/PathNormalize.hpp"
 
@@ -51,8 +52,12 @@ Checkout::Plan Checkout::plan_(const TopupRequest& request) {
         if (!request.amount_cents)
             throw ValidationError("not_integer", "amount_cents must be an integer");
         plan.amount_cents = *request.amount_cents;
-        // Integer math only — see Billing::refund_capture's identical rule.
-        plan.credits_expected = (plan.amount_cents * plan.rate_snapshot) / 100;
+        // Integer math only — see Billing::refund_capture's identical rule. The
+        // amount is the caller's, not yet range-checked: it must not wrap.
+        const auto credits = mul_div(plan.amount_cents, plan.rate_snapshot, 100);
+        if (!credits)
+            throw ValidationError("amount_out_of_range", "amount_cents cannot be converted at the current rate");
+        plan.credits_expected = *credits;
     }
 
     // Guard BEFORE the provider order is created: integer division can floor a
