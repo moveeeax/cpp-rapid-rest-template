@@ -10,7 +10,7 @@ import { useApiMutation } from '@/platform/hooks/useApiMutation';
 import { useErrorToast } from '@/platform/hooks/useErrorToast';
 import { api } from '@/platform/lib/api/client';
 import { billingKeys } from '@/modules/billing/lib/queryKeys';
-import type { AdjustResponse } from '@/platform/lib/api/types';
+import type { AdjustResponse } from '@/modules/billing/lib/types';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

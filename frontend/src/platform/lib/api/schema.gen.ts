@@ -1010,6 +1010,15 @@ export interface paths {
                     };
                     content?: never;
                 };
+                /** @description Not authenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
                 /** @description Not an admin */
                 403: {
                     headers: {

@@ -1,8 +1,8 @@
-# CI profiles: hosted runners, self-hosted runners, and why there is no arm64 CI
+# CI profiles: hosted runners, self-hosted runners, and arm64
 
 The workflows in `.github/workflows/` are tuned for GitHub-hosted runners.
 This page records what changes (and what breaks) when you move them to
-self-hosted/weak runners, and why arm64 is deliberately out of CI. Every rule
+self-hosted/weak runners. CI runs on arm64 hardware, without emulation. Every rule
 here was learned the expensive way on downstream forks of this template.
 
 ## Hosted-runner profile (the default in this repo)

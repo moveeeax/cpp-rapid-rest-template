@@ -21,6 +21,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import config  # noqa: E402
 import helm  # noqa: E402
+import modules  # noqa: E402
 import release  # noqa: E402
 import source  # noqa: E402
 from common import GateError  # noqa: E402
@@ -69,6 +70,28 @@ class GateCase(unittest.TestCase):
             gate(self.tree)
         for needle in needles:
             self.assertIn(needle, str(caught.exception))
+
+
+class ModuleRemoval(GateCase):
+    def test_every_module_can_be_removed_and_the_gates_still_pass(self):
+        names = sorted(p.name for p in (REPO / "src/modules").iterdir() if p.is_dir())
+        self.assertTrue(names)
+        tracked = subprocess.run(["git", "-C", str(REPO), "ls-files", "-z"],
+                                 check=True, capture_output=True, text=True).stdout.split("\0")
+        for name in names:
+            with self.subTest(module=name), tempfile.TemporaryDirectory() as directory:
+                tree = Path(directory)
+                for path in filter(None, tracked):
+                    if (REPO / path).is_file():
+                        (tree / path).parent.mkdir(parents=True, exist_ok=True)
+                        shutil.copy(REPO / path, tree / path)
+                modules.remove(tree, name)
+                self.assertFalse((tree / "src/modules" / name).exists())
+                # config-sync is left out on purpose: it is the gate that lists
+                # the config keys and chart values still to be deleted by hand.
+                for gate in (source.openapi_drift, source.routes, source.module_deps, source.test_buckets):
+                    with contextlib.redirect_stdout(io.StringIO()):
+                        gate(tree)
 
 
 class SourceGates(GateCase):

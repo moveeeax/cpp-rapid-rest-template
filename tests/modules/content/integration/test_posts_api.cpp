@@ -61,6 +61,10 @@ protected:
         if (::testing::Test::IsSkipped())
             return;
         TestHelpers::wipe_app_data();
+        Database::get().execute_write([](auto& txn) {
+            txn.exec("TRUNCATE TABLE posts");
+            return true;
+        });
     }
 
     struct Pair {

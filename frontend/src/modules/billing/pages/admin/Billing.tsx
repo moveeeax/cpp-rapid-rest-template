@@ -23,9 +23,9 @@ import type {
   BillingPackage,
   BillingSettings,
   BillingSettingsResponse,
-  MessageResponse,
   Payment,
-} from '@/platform/lib/api/types';
+} from '@/modules/billing/lib/types';
+import type { MessageResponse } from '@/platform/lib/api/types';
 import { dollarsToCents, formatCents } from '@/modules/billing/lib/money';
 import { AdjustDialog } from '@/modules/billing/components/AdjustDialog';
 

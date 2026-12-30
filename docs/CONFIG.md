@@ -220,15 +220,12 @@ For URL components: `REDIS_HOST`, `REDIS_PORT`.
 |---|---|---|---|---|
 | `CONTENT_ENABLED` | `content.enabled` | bool | `false` | Master switch for the posts/uploads/sitemap module (`PostsController`, `ContentPagesController`, `UploadController`) — same on/off pattern as `JOBS_ENABLED`. Routes are always registered; handlers 404 while off (`/sitemap.xml` degrades to a root-only sitemap instead — see the content module design doc). |
 
-Enabling content on a deployment whose `API_PUBLIC_PATHS` overrides the
-built-in default (rather than leaving it unset) must also add the module's
-public paths to that override — `/posts/*`, `/sitemap.xml`,
-`/api/v1/public/posts`, `/api/v1/public/posts/*`, `/uploads/*` — or anonymous
-readers get 401/404 on routes the code otherwise treats as public. See
-`config/config.production.json`, which currently overrides `API_PUBLIC_PATHS`
-without these and intentionally ships with content still gated off. With the
-additive `API_PUBLIC_PATHS_EXTRA` key this footgun is avoidable: keep the
-override minimal (or unset) and add module paths through the extra key.
+The module's public paths (`/posts/*`, `/sitemap.xml`, `/api/v1/public/posts`,
+`/api/v1/public/posts/*`, `/uploads/*`) come from its `Module.cpp`. A
+deployment that sets `API_PUBLIC_PATHS` replaces the whole default set and must
+list them itself, or anonymous readers get 401. Leave it unset and add routes
+with `API_PUBLIC_PATHS_EXTRA`; the shipped `config/config.production.json` does
+not set it.
 
 ## Billing module
 

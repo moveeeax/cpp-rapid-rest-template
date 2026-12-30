@@ -1,6 +1,12 @@
 # ADR 0005: Frontend lives in a separate React SPA
 
 **Status:** accepted (2026-05)
+
+> Note (2026-12): the text below uses old paths. `scripts/check-openapi-drift.sh`
+> is now `python3 scripts/gates openapi-drift`, there is no endpoint registry, the
+> frontend client is under `frontend/src/platform/lib/api/`, and API routes are
+> under `/api/v1` ([0006](0006-api-versioning.md)).
+
 **Context:** flask-base ships as a Flask SSR app. We mirror its
 account/admin feature set but want the frontend to be a fully
 independent project so it can deploy to a CDN, evolve on its own

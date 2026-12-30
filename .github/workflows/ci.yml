@@ -880,3 +880,70 @@ jobs:
         run: |
           docker compose -f docker/docker-compose.yml --env-file docker/.env \
             --profile test logs test-postgres test-redis || true
+
+  # "A module can be removed" is a promise of this template, so it is run: each
+  # module is deleted the way docs/MODULES.md says, and what is left has to
+  # type-check, compile and pass its tests. A new dependency of the base on a
+  # module fails here. The module list is spelled out: a new module adds a name.
+  module-removal:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        module: [billing, content]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: PyYAML
+        run: python3 -c 'import yaml' 2>/dev/null || { sudo apt-get update && sudo apt-get install -y python3-yaml; }
+
+      - name: Remove the module
+        run: python3 scripts/gates remove-module "${{ matrix.module }}"
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '26'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Frontend without the module
+        working-directory: frontend
+        run: |
+          npm ci --no-audit --no-fund
+          npm run gen:api
+          npm run typecheck
+          npm test
+          npm run build
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069  # v4.4.1
+
+      - name: Expose Actions cache env for sccache
+        uses: crazy-max/ghaction-github-runtime@04d248b84655b509d8c44dc1d6f990c879747487  # v4.0.0
+
+      - name: Build builder image without the module
+        # Reads the layer caches of build-and-test and never writes them: a
+        # tree with a module missing must not become anybody's cache.
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7.4.0
+        with:
+          context: .
+          file: docker/Dockerfile
+          target: builder
+          push: false
+          load: true
+          tags: cpp-api-template:builder
+          build-args: ENABLE_WERROR=ON
+          secrets: |
+            actions_results_url=${{ env.ACTIONS_RESULTS_URL }}
+            actions_runtime_token=${{ env.ACTIONS_RUNTIME_TOKEN }}
+          cache-from: |
+            type=gha
+            type=registry,ref=ghcr.io/${{ github.repository }}/builder:cache
+
+      - name: Test suite without the module
+        env:
+          CI_REQUIRE_INFRA: "1"
+        run: |
+          docker tag cpp-api-template:builder cpp-rapid-rest-template:builder-latest
+          make test

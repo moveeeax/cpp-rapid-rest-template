@@ -1,33 +1,24 @@
-# Conventions — how to add a domain entity
+# Conventions
 
-This is the canonical, copy-this checklist for adding a new resource end to
-end. It points at the real files that already implement `users` / `roles` /
-`posts`, so you extend an existing pattern instead of guessing which
-controller to mimic.
+How to write the code in each layer, with the real files that already do it.
+The steps for adding or removing a feature are in [MODULES.md](MODULES.md).
 
-> There is no generator: copy `src/modules/content/` (the `posts` resource) and
-> rename.
-
-The friction this guards against: one field name lives in ~6 places (SQL,
-`from_row`, `to_json`, the openapi schema, the generated TS types, the page),
-and several of those drift **silently** — the build stays green. Follow the
-order below and run the drift checkers.
+A field name lives in several places (SQL, `from_row`, `to_json`, the OpenAPI
+schema, the generated TS types, the page) and some of them drift **silently**:
+the build stays green. Keep them in step and run the gates.
 
 ---
 
-## 1. Migration — `migrations/NNN_<slug>.sql`
+## 1. Migration
 
-A module's file goes to `migrations/modules/<name>/`, its tests to
-`tests/modules/<name>/`.
+A module's files go to `migrations/modules/<name>/`, core ones to `migrations/`.
+Use `CREATE TABLE IF NOT EXISTS`, indexes, and an `updated_at` trigger on the
+shared `touch_updated_at()` function from
+`migrations/000_updated_at_trigger.sql` (see
+`migrations/modules/content/006_add_posts.sql`). Migrations are applied at boot
+in numeric order by `MigrationRunner` under an advisory lock.
 
-Take the next free number and keep it idempotent. Inside: `CREATE TABLE IF NOT EXISTS`, indexes, and an
-`updated_at` trigger attached to the shared `touch_updated_at()` function
-from `migrations/000_updated_at_trigger.sql` (`CREATE TRIGGER … EXECUTE
-FUNCTION touch_updated_at()` — don't duplicate the function per table; see
-`006_add_posts.sql`). Applied at boot in numeric order by
-`MigrationRunner` under an advisory lock (safe with multiple replicas).
-
-## 2. Domain DTO — `src/modules/<entities>/domain/<Entity>.hpp`
+## 2. Domain DTO: `domain/<Entity>.hpp`
 
 Model after `src/core/users/domain/User.hpp` / `Role.hpp`. Three things, and **every
 field appears in all three** — keep them in sync:
@@ -42,10 +33,11 @@ field appears in all three** — keep them in sync:
 invariant is enforced by `tests/unit/test_domain_serialization.cpp` — add a
 case there if your entity has a sensitive field.
 
-## 3. Repository — `src/modules/<entities>/data/<Entity>Repository.hpp`
+## 3. Repository: `data/<Entity>Repository.{hpp,cpp}`
 
-Extend `CrudBase` (model after `RoleRepository`; `UserRepository` is the
-hand-written variant because it joins roles):
+Extend `CrudBase` (model after `RoleRepository`, or `PostRepository`, which
+keeps the `CrudBase` table in its `.cpp`; `UserRepository` is hand-written
+because it joins roles):
 
 - `class FooRepository : public CrudBase<FooRepository, Domain::Foo, std::string>`
   + four `static constexpr` constants (`kTable` / `kColumns` / `kIdColumn` /
@@ -85,9 +77,10 @@ hand-written variant because it joins roles):
   an IDOR.
 - The repository must NOT know about HTTP. It throws; the controller maps.
 
-## 4. Controller — `src/modules/<entities>/api/<Entity>Controller.hpp`
+## 4. Controller: `api/<Entity>Controller.{hpp,cpp}`
 
-Model after `AdminController`. Includes: `platform/http/Guards.hpp`,
+Model after `PostsController`: route macros and declarations in the `.hpp`,
+handler bodies in the `.cpp`. Includes: `platform/http/Guards.hpp`,
 `platform/http/HandlerSupport.hpp`, `platform/http/RequestUtils.hpp`, `platform/http/Validation.hpp`,
 `platform/utils/ErrorResponse.hpp` — **never** `app/Api.hpp` (include cycle).
 
@@ -123,45 +116,45 @@ functions, so a unit test needs no database or Redis. Examples:
 `core/admin/app/UserAdmin`, `core/account/app/SelfService`,
 `core/auth/app/SignIn`. Plain owner-scoped CRUD stays in the controller.
 
-## 5. Routes + OpenAPI
+## 5. Routes and OpenAPI
 
-- Include the controller from `src/app/Api.hpp`. There is no route list to edit:
-  `/` and `--print-routes` ask Drogon.
-- Add the path block and `components/schemas/<Entity>` to `docs/openapi.yaml`
-  (hand-edited). `python3 scripts/gates openapi-drift` compares the controllers
-  with the spec by `(method, path)`; it does **not** check schema bodies, so
-  review those by eye.
-- A new feature also gets a `Module.cpp` (docs/MODULES.md).
+`docs/openapi.yaml` is edited by hand. `python3 scripts/gates openapi-drift`
+compares the controllers with the spec by `(method, path)`. It does **not**
+compare schema bodies. The e2e tests validate real responses against the spec
+for the calls they make, using `tests/e2e/openapi.gen.json`, so run
+`python3 scripts/gates openapi-json` after editing the spec.
 
-## 6. Frontend — `frontend/`
+## 6. Frontend: `frontend/`
 
 - Types come from `docs/openapi.yaml` via `npm run gen:api`
-  (openapi-typescript → `src/platform/lib/api/schema.gen.ts`); import the flat aliases
-  from `@/lib/api/types`.
-- Hook: `src/hooks/useAdmin<Entity>.ts` (model `useAdminRoles`); query keys
-  from `src/platform/lib/api/queryKeys.ts` (never inline string tuples).
-- Page: `frontend/src/modules/<entities>/pages/<Entity>.tsx` — `usePagedQuery` + `PaginationFooter`
-  + `<DataTable>` for the list, `useApiMutation` for create/update/delete.
-- Route: add under `<RequireAdmin>` in `src/app/App.tsx`.
+  (openapi-typescript writes `src/platform/lib/api/schema.gen.ts`); import the
+  flat aliases from `@/platform/lib/api/types`.
+- Query keys: never inline string tuples. Core keys are in
+  `src/platform/lib/api/queryKeys.ts`, a module's in its `lib/queryKeys.ts`.
+  Shared query hooks sit next to their owner (`core/admin/hooks/useAdminRoles.ts`).
+- List pages: `usePagedQuery` + `PaginationFooter` + `DataTable`;
+  create/update/delete through `useApiMutation`.
+- Routes: a module lists its own in `index.tsx` with a `guard`; core routes are
+  in `src/app/routes/manifest.tsx`.
 
 ## 7. Tests
 
-- Integration suite `tests/integration/test_<entity>.cpp` extending
-  `TestHelpers::CoreBackedTest` (`config_overrides`, `requires_postgres`,
-  `post_init`); use `TestHelpers::make_request/authed/truncate_users`.
-- Buckets are classified by DIRECTORY, not a filter list: a file in
-  `tests/integration/` (or `tests/api/`) is compiled into the integration
-  binary by CMake's `CONFIGURE_DEPENDS` glob with no registration step.
-  `python3 scripts/gates test-buckets` (run in CI) just guards placement — it
-  fails on a suite-name clash across buckets, so a DB-dependent suite can't
-  silently shadow a unit suite.
+- Integration suites extend `TestHelpers::CoreBackedTest` (`config_overrides`,
+  `requires_postgres`, `post_init`) and use `make_request`, `authed` and
+  `truncate_users` from `tests/test_helpers.hpp`.
+- Buckets are classified by DIRECTORY: `unit/` needs no services,
+  `integration/` and `api/` need Postgres and Redis, `e2e/` runs a real server.
+  The same folders exist under `tests/modules/<name>/`.
+  `python3 scripts/gates test-buckets` fails on a suite name used in both the
+  unit and the integration bucket.
 
 ## What NOT to reach for
 
 These were considered and rejected as overengineering for a starter template:
 generic `Repository<T>` (the `execute_*` lambdas already are the base layer),
-a service layer everywhere (`AccountEmails` is the one place reuse justified
-it), an `IDatabase` interface for mocking (repositories are tested
+a use case for plain CRUD (rules go in `app/`, reads and CRUD without rules stay
+in the controller), an `IDatabase` interface for mocking (use cases take a
+storage interface, repositories are tested
 integration-style against real Postgres), and a schema-driven form generator.
 Keep handlers readable and the flow visible in one file.
 
@@ -169,11 +162,11 @@ Keep handlers readable and the flow visible in one file.
 
 These don't fall out of reading the code; they were learned the hard way.
 
-1. **Header-only for leaves/templates; heavy module bodies in `app_core` `.cpp` (ADR 0003, amended 2026-08-22).** Leaf utilities, domain structs and ALL template code stay in `.hpp`. Heavy modules get their non-template bodies de-inlined into a paired `src/<dir>/Foo.cpp` compiled ONCE into the `app_core` STATIC library — CMake GLOBs `src/**/*.cpp` (everything except `app/main.cpp` / `app/worker_main.cpp`, which stay per-binary), so a new module `.cpp` links with no CMake edit. De-inlined so far: billing (`Wallet`, `PayPalClient`, `BillingController`, `AdminBillingController`, `BillingEmails`), `core/Core`, `api/Middleware`, `api/Api`, and the utils hubs (`Config`, `Strings`, `ErrorResponse`, `Crypto` — template accessors like `Config::get<T>` stay in the header); Drogon route macros (`ADD_METHOD_TO` / `METHOD_LIST_*`) always stay in the controller `.hpp` — the route gates grep only headers.
+1. **Where code goes (ADR 0003, amended 2026-08-22).** Templates and small leaf code stay in `.hpp`; other bodies go into a paired `.cpp`, compiled once into the `app_core` library. CMake globs `src/*.cpp` recursively, so a new file needs no CMake edit. Route macros (`ADD_METHOD_TO`) stay in the controller `.hpp`: the route gates read only headers.
 2. **The controllers are the route list.** `openapi-drift` fails CI when a route and the spec disagree. Controllers include `platform/http/Guards.hpp` + `platform/http/RequestUtils.hpp` but NOT `app/Api.hpp` (cycle).
 3. **JSON: nlohmann::json only, never jsoncpp.** Drogon uses jsoncpp internally, but project code is all nlohmann. Parse with `json::parse(req->body())`, respond with `data.dump()` + `CT_APPLICATION_JSON`. **Never call `req->getJsonObject()`.**
 4. **`AUTH_MODE=none` by default** — every endpoint public. On any mutating endpoint add a guard from `platform/http/Guards.hpp` (`API_REQUIRE_ADMIN` / `API_REQUIRE_PRINCIPAL`) or `Security::Auth::require_role(...)`, or document why it's public.
-5. **`Core::initialize()` has a strict init order:** Config → Observability → Database → Migrations → Cache → Storage → Messaging → Tasks → Security → Jobs → Mailer; shutdown is the reverse. Don't reorder (Cache uses Observability metrics; Database depends on Config).
+5. **`Core::initialize()` has a strict init order:** Config → Observability → Database → Migrations → Cache → Storage → Messaging → Tasks → Security → Jobs → Mailer, then each feature's `initialize`; shutdown is the reverse. Don't reorder (Cache uses Observability metrics; Database depends on Config).
 6. **`req->attributes()->get<T>(key)` on a miss returns a default-constructed `T`** (older Drogon threw `std::out_of_range` — both exist). Never rely on the throw: `find(key)` first, then `get<T>` — see `Security::Auth::principal_of`. An empty principal reaching SQL as a uuid has crashed a handler before.
 7. **Every Redis call is fail-open** — except counters. `CacheManager` methods swallow `sw::redis::Error` (via the private `guarded_` wrapper) and log a warn; but `incr`/`decr` log and RETHROW (a counter silently stuck at a default would corrupt rate accounting). Wrap direct `get_client()` calls in try/catch. See `docs/adr/`.
 8. **Drogon's log level is hardcoded in `app/main.cpp` (`Logger::kInfo`).** `LOG_LEVEL` only affects spdlog. For Drogon debug, edit `setLogLevel` in `app/main.cpp`.
@@ -185,7 +178,7 @@ These don't fall out of reading the code; they were learned the hard way.
 14. **PCH `REUSE_FROM` is a single fragile build point.** integration/e2e/worker tests `REUSE_FROM` the unit PCH; flag drift (esp. sanitizer defines) silently breaks reuse or forces a full rebuild — which is why the ASan build lives in a separate `build-san` tree. Changing the `HEAVY_PCH` set or flags → rebuild all test buckets AND the sanitizer build.
 15. **Test fixtures never bind a Prometheus exposer.** `TestHelpers::minimal_config()` sets `observability.metrics_address` to `""` — registry only, no CivetWeb HTTP server. Binding one costs a FLAT ~2 s per test in TearDown (the exposer's listener thread parks in a 2000 ms poll quantum and `~Exposer` waits it out). The bind path is covered once, on a real port, in `tests/unit/test_observability.cpp`. Don't put a real `metrics_address` into a fixture config.
 16. **Never edit an applied migration.** `schema_migrations` records a sha256 checksum per applied file; the runner refuses to boot when an applied file's on-disk hash differs. A database that already recorded version N will never re-run `NNN_*.sql`, so an in-place edit silently never reaches it — ship a new migration with idempotent re-declarations (`IF NOT EXISTS`, `DO $$` guards) instead.
-17. **Multi-table test cleanup goes through `TestHelpers::wipe_app_data()`.** It is the one place that knows the FK order (users CASCADE before extra roles; posts/audit_log/used_tokens ride one TRUNCATE) and re-seeds migration 001's two roles. Don't hand-roll TRUNCATE/DELETE sequences in fixtures.
+17. **Multi-table test cleanup goes through `TestHelpers::wipe_app_data()`.** It is the one place that knows the FK order (users CASCADE before extra roles; audit_log and used_tokens ride one TRUNCATE) and re-seeds migration 001's two roles. Don't hand-roll TRUNCATE/DELETE sequences in fixtures.
 18. **Never accumulate with a self-referencing upsert** (`INSERT ... ON CONFLICT (k) DO UPDATE SET x = t.x + EXCLUDED.x`) through `Database::execute_write`. In a downstream fork every second-or-later write computed as though the existing row's value were 0 — invisible for positive deltas, fatal for negative ones (`CHECK` violations on refunds). CI evidence proved the conflicting row WAS detected and visible earlier in the same transaction, yet the self-referencing SET still read it as absent; the root cause was never found (forensics: site fork, commit b676430). Safe idiom: `INSERT ... ON CONFLICT DO NOTHING` (materialize the row so it can be locked) → `SELECT ... FOR UPDATE` → compute the new total in C++ → plain `UPDATE`.
 19. **After-response side effects go through the 4-arg `with_repo_errors` overload** (email dispatch, enqueue, webhook fire): `after_fn` runs once the guarded block completed, OUTSIDE the catch ladder, so a throwing side effect can never fire `callback` a second time. Stash results into a `std::optional` captured by reference if `after_fn` needs them (learned downstream: a receipt-email dispatch inside the guarded lambda double-fired the callback).
 20. **Events that must not be lost go through the transactional outbox** (`src/platform/jobs/Outbox.hpp`, migration 010, opt-in via `OUTBOX_DRAIN_INTERVAL_SEC`). The after-response hook above is best-effort BY DESIGN: a process dying between the DB commit and `Jobs::submit` loses the event, and a failed submit is only logged. Fine for a re-requestable confirm-email; not fine for money paths, where "wallet debited but the receipt/webhook never fired" is a truth defect someone repairs by hand. There, write the event in the SAME transaction as the ledger write — commit makes both durable, rollback erases both — and the periodic drain relays it to the job queue (at-least-once; handlers must tolerate a duplicate, which Jobs' retry/lease paths already require). A billing-fork receipt dispatch is three lines inside the existing wallet transaction:
@@ -210,7 +203,7 @@ These don't fall out of reading the code; they were learned the hard way.
 
 | Want to… | Look at / run |
 |---|---|
-| Add a resource, endpoint or flag | copy `src/modules/content/` |
+| Add or remove a feature | [MODULES.md](MODULES.md) |
 | Bring up the whole stack | `make up && make frontend-up` |
 | Create an admin | `<bin> --create-admin EMAIL [PASS]` |
 | Debug routes / health / traces | `make routes` / `make health` / `make tail-trace TID=<id>` |

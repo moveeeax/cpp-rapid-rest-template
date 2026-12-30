@@ -13,6 +13,7 @@ sys.dont_write_bytecode = True
 
 import config  # noqa: E402
 import helm  # noqa: E402
+import modules  # noqa: E402
 import openapi  # noqa: E402
 import release  # noqa: E402
 import source  # noqa: E402
@@ -46,6 +47,7 @@ def main():
     for name, function in {**FAST, **SLOW}.items():
         commands.add_parser(name, help=function.__doc__)
     commands.add_parser("assemble", help=release.assemble.__doc__)
+    commands.add_parser("remove-module", help=modules.remove.__doc__).add_argument("name")
     commands.add_parser("release", help=release.release.__doc__).add_argument("version")
     for name, function in (("env-check", config.env_check), ("prod-check", config.prod_check)):
         commands.add_parser(name, help=function.__doc__).add_argument("config", nargs="?")
@@ -60,6 +62,8 @@ def main():
         steps = [release.assemble]
     elif command == "release":
         steps = [lambda r: release.release(r, arguments.version)]
+    elif command == "remove-module":
+        steps = [lambda r: modules.remove(r, arguments.name)]
     else:
         function = config.env_check if command == "env-check" else config.prod_check
         extra = [arguments.config] if arguments.config else []
