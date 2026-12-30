@@ -100,6 +100,11 @@ protected:
     }
 };
 
+Domain::Role seed_editor_role() {
+    return Database::get().execute_write(
+        [](auto& txn) { return Repositories::RoleRepository::create_in(txn, "Editor", kEditorPerms, false); });
+}
+
 TEST_F(AdminFlowTest, listUsersForbiddenForRegularUser) {
     auto regular = seed_user("user@example.com", "User");
     HttpResponsePtr resp;
@@ -234,7 +239,7 @@ TEST_F(AdminFlowTest, createRoleRejectsDuplicateName) {
 TEST_F(AdminFlowTest, updateRolePatchesFields) {
     auto admin_user = seed_user("admin@example.com", "Administrator");
     Repositories::RoleRepository repo;
-    auto created = repo.create("Editor", kEditorPerms, false);
+    auto created = seed_editor_role();
 
     auto req = authed_post(admin_user.principal, {{"permissions", kEditorPermsWidened}});
     req->setMethod(Patch);
@@ -250,7 +255,7 @@ TEST_F(AdminFlowTest, updateRolePatchesFields) {
 TEST_F(AdminFlowTest, updateRoleEmptyPatchRefused) {
     auto admin_user = seed_user("admin@example.com", "Administrator");
     Repositories::RoleRepository repo;
-    auto created = repo.create("Editor", kEditorPerms, false);
+    auto created = seed_editor_role();
     auto req = authed_post(admin_user.principal, json::object());
     req->setMethod(Patch);
     HttpResponsePtr resp;
@@ -262,7 +267,7 @@ TEST_F(AdminFlowTest, updateRoleEmptyPatchRefused) {
 TEST_F(AdminFlowTest, deleteRoleHappyPath) {
     auto admin_user = seed_user("admin@example.com", "Administrator");
     Repositories::RoleRepository repo;
-    auto created = repo.create("Editor", kEditorPerms, false);
+    auto created = seed_editor_role();
     HttpResponsePtr resp;
     admin.deleteRole(
         authed(admin_user.principal), [&](const HttpResponsePtr& r) { resp = r; }, std::to_string(created.id));
