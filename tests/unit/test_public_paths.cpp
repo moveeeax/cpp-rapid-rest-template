@@ -1,7 +1,7 @@
 /**
  * @file test_public_paths.cpp
  * @brief Unit tests for the public-paths merge semantics: `api.public_paths`
- *        is a FULL OVERRIDE of Utils::Strings::kDefaultPublicPathsCsv, while
+ *        is a FULL OVERRIDE of the built-in default, while
  *        `api.public_paths_extra` is ADDITIVE — appended to whichever base
  *        won. Guards the twice-hit incident (the content module, then a
  *        downstream fork's PayPal webhook) where a route added only to the
@@ -18,6 +18,7 @@
 
 #include "platform/config/Config.hpp"
 #include "platform/security/Auth.hpp"
+#include "platform/security/PublicPaths.hpp"
 #include "platform/utils/Strings.hpp"
 #include "test_helpers.hpp"
 
@@ -52,6 +53,14 @@ TEST_F(PublicPathsTest, MergeCsvSetsAppendsExtraToBase) {
 TEST_F(PublicPathsTest, MergeCsvSetsEmptyExtraIsBase) {
     auto set = Utils::Strings::merge_csv_sets("/a,/b", "");
     EXPECT_EQ(set, Utils::Strings::split_csv_set("/a,/b"));
+}
+
+TEST_F(PublicPathsTest, FeaturePathsArePublicAndProtected) {
+    Security::PublicPaths::set_feature_paths("/api/v1/thing");
+    EXPECT_NE(Security::PublicPaths::default_public_csv().find("/api/v1/thing"), std::string::npos);
+    EXPECT_EQ(Security::PublicPaths::default_protected_csv(), "/api/v1/thing");
+    Security::PublicPaths::set_feature_paths("");
+    EXPECT_EQ(Security::PublicPaths::default_protected_csv(), "");
 }
 
 // ── End-to-end through Config + Auth::load_config_from_global ───────────────

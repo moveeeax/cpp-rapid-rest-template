@@ -36,7 +36,7 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
     const std::string extra_csv = (nl == std::string::npos) ? std::string() : input.substr(0, nl);
     const std::string path = (nl == std::string::npos) ? input : input.substr(nl + 1);
 
-    const auto public_paths = S::merge_csv_sets(S::kDefaultPublicPathsCsv, extra_csv);
+    const auto public_paths = S::merge_csv_sets(S::kInfraPublicPathsCsv, extra_csv);
     (void)S::path_is_public(public_paths, path);
 
     const std::string norm = Api::normalize_path_for_metrics(path);

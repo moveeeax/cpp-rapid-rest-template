@@ -31,7 +31,7 @@
 
 #include <nlohmann/json_fwd.hpp>
 
-#include "core/users/domain/Role.hpp"
+#include "core/users/data/PgUserStore.hpp"
 
 namespace Api {
 
@@ -84,19 +84,10 @@ public:
                     const std::string& id_str);
 
 private:
+    Users::PgUserUnitOfWork users_;
+
     /// Acting admin's principal subject for the audit trail ("" when auth off).
     static std::string actor_of(const HttpRequestPtr& req);
-
-    /**
-     * @brief Resolve the optional "role_id" in @p body (defaults to the
-     *        default role when absent) — the shared preamble of createUser and
-     *        inviteUser. On an unknown role responds 400 invalid_role with
-     *        @p invalid_message (the two callers word it differently; "" omits
-     *        the message key) and returns nullopt.
-     */
-    static std::optional<Domain::Role> resolve_role(const json& body,
-                                                    const std::string& invalid_message,
-                                                    const std::function<void(const HttpResponsePtr&)>& callback);
 
     /// Reject a malformed user-id path param with the admin surface's
     /// published 400 shape — code "invalid_id" (NOT Guards' "invalid_uuid").

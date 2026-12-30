@@ -22,6 +22,7 @@
 #include "platform/cache/Cache.hpp"
 #include "platform/config/Config.hpp"
 #include "platform/security/Auth.hpp"
+#include "platform/security/PublicPaths.hpp"
 #include "platform/utils/Strings.hpp"
 #include "platform/utils/Time.hpp"
 
@@ -172,10 +173,10 @@ Config load_config_from_global() {
     // Single source of truth — see comment in Auth.cpp::load_config_from_global()
     // (api.public_paths = full override; api.public_paths_extra = additive).
     cfg.public_paths = Utils::Strings::merge_csv_sets(
-        c.get<std::string>("api.public_paths", "API_PUBLIC_PATHS", Utils::Strings::kDefaultPublicPathsCsv),
+        c.get<std::string>("api.public_paths", "API_PUBLIC_PATHS", PublicPaths::default_public_csv()),
         c.get<std::string>("api.public_paths_extra", "API_PUBLIC_PATHS_EXTRA", ""));
     cfg.protected_paths = Utils::Strings::split_csv_set(c.get<std::string>(
-        "rate_limit.protected_paths", "RATE_LIMIT_PROTECTED_PATHS", Utils::Strings::kDefaultProtectedPathsCsv));
+        "rate_limit.protected_paths", "RATE_LIMIT_PROTECTED_PATHS", PublicPaths::default_protected_csv()));
     if (cfg.requests <= 0)
         cfg.requests = 1;
     if (cfg.window_sec <= 0)

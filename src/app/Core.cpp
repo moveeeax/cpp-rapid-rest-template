@@ -24,7 +24,12 @@
 
 #include <nlohmann/json.hpp>
 
+#include "core/account/PublicPaths.hpp"
+#include "core/account/data/UsedTokenRepository.hpp"
+#include "core/auth/PublicPaths.hpp"
+#include "modules/billing/PublicPaths.hpp"
 #include "modules/billing/paypal/PayPalClient.hpp"
+#include "modules/content/PublicPaths.hpp"
 #include "platform/cache/Cache.hpp"
 #include "platform/db/Database.hpp"
 #include "platform/db/Migrations.hpp"
@@ -35,6 +40,7 @@
 #include "platform/observability/Observability.hpp"
 #include "platform/security/Auth.hpp"
 #include "platform/security/Idempotency.hpp"
+#include "platform/security/PublicPaths.hpp"
 #include "platform/security/RateLimit.hpp"
 #include "platform/storage/Storage.hpp"
 #include "platform/tasks/Tasks.hpp"
@@ -406,6 +412,8 @@ void Application::init_messaging_(Config::AppConfig& cfg) {
 }
 
 void Application::init_security_() {
+    Security::PublicPaths::set_feature_paths(std::string(PublicRoutes::kAuth) + "," + PublicRoutes::kAccount + "," +
+                                             PublicRoutes::kContent + "," + PublicRoutes::kBilling);
     Security::Auth::initialize();
     Security::RateLimit::initialize();
     Security::Idempotency::initialize();
@@ -556,10 +564,7 @@ void Application::register_token_reaper_() {
         if (!Database::is_initialized())
             return;
         try {
-            Database::get().execute_write([](auto& txn) {
-                txn.exec("DELETE FROM used_tokens WHERE expires_at < now()");
-                return 0;
-            });
+            Repositories::UsedTokenRepository{}.delete_expired();
         } catch (const std::exception& e) {
             spdlog::warn("used_tokens reaper failed: {}", e.what());
         }

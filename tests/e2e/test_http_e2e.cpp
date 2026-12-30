@@ -93,9 +93,8 @@ public:
         // Content module: enable so PostsController/ContentPagesController
         // routes aren't 404'd by Core::content_enabled(). No explicit
         // "api.public_paths" override exists in this config to extend — this
-        // suite relies on Utils::Strings::kDefaultPublicPathsCsv, which
-        // already carries /posts/* and /sitemap.xml (added alongside this
-        // controller) as its fallback when the config omits the key.
+        // suite relies on the built-in default, where the content module
+        // declares /posts/* and /sitemap.xml (modules/content/PublicPaths.hpp).
         cfg["content"]["enabled"] = true;
 
         config_path_ = TestHelpers::create_temp_config(cfg.dump(2), "e2e_test_config.json");

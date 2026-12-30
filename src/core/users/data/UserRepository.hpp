@@ -37,14 +37,11 @@ struct UserNotFound : NotFoundError {
 };
 
 /**
- * @brief → 409. Migration 007 added ON DELETE RESTRICT foreign keys from
- *        `payments`, `wallet_entries` and `wallet_balances` to `users` — a
- *        user with any billing history can no longer be hard-deleted.
- *        Mirrors RoleRepository::RoleInUse exactly.
+ * @brief → 409. Other tables may hold a user with ON DELETE RESTRICT foreign
+ *        keys; such a user cannot be hard-deleted. Mirrors RoleRepository::RoleInUse.
  */
-struct UserHasBillingHistory : ConflictError {
-    UserHasBillingHistory()
-        : ConflictError("user_has_billing_history", "This user has payment or wallet history and cannot be deleted") {}
+struct UserHasRecords : ConflictError {
+    UserHasRecords() : ConflictError("user_has_records", "This user has records that must be kept") {}
 };
 
 class UserRepository {
@@ -89,13 +86,94 @@ private:
     /// only the WHERE column differs. @p col is a trusted compile-time
     /// column name, never user input.
     std::optional<Domain::User> find_by_(const char* col, const std::string& value, bool from_primary = false) {
-        auto query = [&](auto& txn) -> std::optional<Domain::User> {
-            auto r = txn.exec_params(std::string(kSelectWithRole) + "WHERE " + col + " = $1", value);
-            if (r.empty())
-                return std::nullopt;
-            return user_with_role_from_row(r[0]);
-        };
+        auto query = [&](auto& txn) { return find_in(txn, col, value); };
         return from_primary ? Database::get().execute_read_primary(query) : Database::get().execute_read(query);
+    }
+
+public:
+    // The *_in statements run inside the caller's transaction; the methods
+    // without the suffix give each its own.
+
+    /// @p col is a trusted compile-time column name, never user input.
+    template <typename Txn>
+    static std::optional<Domain::User> find_in(Txn& txn, const char* col, const std::string& value) {
+        auto r = txn.exec_params(std::string(kSelectWithRole) + "WHERE " + col + " = $1", value);
+        if (r.empty())
+            return std::nullopt;
+        return user_with_role_from_row(r[0]);
+    }
+
+    template <typename Txn>
+    static Domain::User create_in(Txn& txn,
+                                  const std::string& email,
+                                  const std::optional<std::string>& password_hash,
+                                  const std::optional<std::string>& first_name,
+                                  const std::optional<std::string>& last_name,
+                                  int role_id,
+                                  bool confirmed) {
+        return detail::translate_sql(
+            [&] {
+                auto r = txn.exec_params(
+                    "INSERT INTO users (email, password_hash, first_name, last_name, role_id, confirmed) "
+                    "VALUES ($1, $2, $3, $4, $5, $6) "
+                    "RETURNING id, email, password_hash, first_name, last_name, confirmed, "
+                    "          role_id, created_at, updated_at",
+                    email,
+                    password_hash,
+                    first_name,
+                    last_name,
+                    role_id,
+                    confirmed);
+                // The role isn't joined here — callers attach the one they loaded.
+                return Domain::User::from_row(r[0]);
+            },
+            detail::throw_on<DuplicateEmail>("23505"));
+    }
+
+    /// One statement, so a constraint failure cannot leave half a patch.
+    /// nullopt keeps the current value.
+    template <typename Txn>
+    static void update_in(Txn& txn,
+                          const std::string& id,
+                          const std::optional<std::string>& email,
+                          std::optional<int> role_id,
+                          const std::optional<std::string>& first_name,
+                          const std::optional<std::string>& last_name) {
+        detail::translate_sql(
+            [&] {
+                auto r = txn.exec_params(
+                    "UPDATE users SET "
+                    "  email      = COALESCE($1, email), "
+                    "  role_id    = COALESCE($2, role_id), "
+                    "  first_name = COALESCE($3, first_name), "
+                    "  last_name  = COALESCE($4, last_name) "
+                    "WHERE id = $5 RETURNING id",
+                    email,
+                    role_id,
+                    first_name,
+                    last_name,
+                    id);
+                if (r.empty())
+                    throw UserNotFound{};
+                return 0;
+            },
+            detail::throw_on<DuplicateEmail>("23505"));
+    }
+
+    /// Throws UserNotFound, or UserHasRecords when another table still holds the row.
+    template <typename Txn>
+    static void remove_in(Txn& txn, const std::string& id) {
+        detail::translate_sql(
+            [&] {
+                auto r = txn.exec_params("DELETE FROM users WHERE id = $1 RETURNING id", id);
+                if (r.empty())
+                    throw UserNotFound{};
+                return 0;
+            },
+            [](std::string_view ss) {
+                if (ss == "23503")
+                    throw UserHasRecords{};
+            });
     }
 
 public:
@@ -124,26 +202,8 @@ public:
                         const std::optional<std::string>& last_name,
                         int role_id,
                         bool confirmed = false) {
-        return detail::translate_sql(
-            [&] {
-                return Database::get().execute_write([&](auto& txn) {
-                    auto r = txn.exec_params(
-                        "INSERT INTO users (email, password_hash, first_name, last_name, role_id, confirmed) "
-                        "VALUES ($1, $2, $3, $4, $5, $6) "
-                        "RETURNING id, email, password_hash, first_name, last_name, confirmed, "
-                        "          role_id, created_at, updated_at",
-                        email,
-                        password_hash,
-                        first_name,
-                        last_name,
-                        role_id,
-                        confirmed);
-                    // The role isn't joined here — callers that need it
-                    // attach the Role they already loaded (no extra query).
-                    return Domain::User::from_row(r[0]);
-                });
-            },
-            detail::throw_on<DuplicateEmail>("23505"));
+        return Database::get().execute_write(
+            [&](auto& txn) { return create_in(txn, email, password_hash, first_name, last_name, role_id, confirmed); });
     }
 
     void update_password_hash(const std::string& id, const std::string& new_hash) {
@@ -221,27 +281,10 @@ public:
                       std::optional<int> role_id,
                       const std::optional<std::string>& first_name,
                       const std::optional<std::string>& last_name) {
-        detail::translate_sql(
-            [&] {
-                return Database::get().execute_write([&](auto& txn) {
-                    auto r = txn.exec_params(
-                        "UPDATE users SET "
-                        "  email      = COALESCE($1, email), "
-                        "  role_id    = COALESCE($2, role_id), "
-                        "  first_name = COALESCE($3, first_name), "
-                        "  last_name  = COALESCE($4, last_name) "
-                        "WHERE id = $5 RETURNING id",
-                        email,
-                        role_id,
-                        first_name,
-                        last_name,
-                        id);
-                    if (r.empty())
-                        throw UserNotFound{};
-                    return 0;
-                });
-            },
-            detail::throw_on<DuplicateEmail>("23505"));
+        Database::get().execute_write([&](auto& txn) {
+            update_in(txn, id, email, role_id, first_name, last_name);
+            return 0;
+        });
     }
 
     void change_role(const std::string& id, int new_role_id) {
@@ -253,33 +296,14 @@ public:
         });
     }
 
-    /**
-     * @brief Delete a user. Throws UserNotFound if it doesn't exist,
-     *        UserHasBillingHistory on FK violation (SQLSTATE 23503) — a
-     *        payment or wallet_entries/wallet_balances row still references
-     *        this user (ON DELETE RESTRICT, migration 007). Without this
-     *        translation the raw pqxx::sql_error would surface as a bare 500
-     *        instead of a 409 the admin API can act on.
-     */
+    /// See remove_in().
     void remove(const std::string& id) {
-        detail::translate_sql(
-            [&] {
-                return Database::get().execute_write([&](auto& txn) {
-                    auto r = txn.exec_params("DELETE FROM users WHERE id = $1 RETURNING id", id);
-                    if (r.empty())
-                        throw UserNotFound{};
-                    return 0;
-                });
-            },
-            [](std::string_view ss) {
-                if (ss == "23503")
-                    throw UserHasBillingHistory{};
-            });
+        Database::get().execute_write([&](auto& txn) {
+            remove_in(txn, id);
+            return 0;
+        });
     }
 
-    /**
-     * @brief Total count for pagination headers.
-     */
     long count() {
         return Database::get().execute_read([&](auto& txn) {
             auto r = txn.exec("SELECT COUNT(*) FROM users");
