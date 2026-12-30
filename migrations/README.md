@@ -50,6 +50,5 @@ the schema relies on; that belongs in a numbered migration.
 
 ## Ignored
 
-Anything outside the top level of this directory is skipped by the runner,
-so the `seeds/` subfolder and any `archive/` directory won't be auto-applied
-on boot.
+The runner reads the top level and `modules/<name>/` only, so the `seeds/`
+subfolder and any `archive/` directory are not applied on boot.
