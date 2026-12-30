@@ -67,7 +67,7 @@ There are no code generators. Copy the closest existing feature
    `docs/adr/0008-feature-layout.md`. Hard rules: `utils/` includes only `utils/`;
    `app/Core.hpp` (the composition root) is included ONLY by
    `src/app/main.cpp`, `src/app/worker_main.cpp`, `src/app/HealthController.hpp`
-   and its own body file `src/app/Core.cpp`
+   and its own bodies, `src/app/Core.cpp` and `src/app/boot/`
    — for `Core::<module>_enabled()` / `Core::is_shutting_down()` include
    the tiny `modules/<name>/Enabled.hpp` or `platform/lifecycle/Shutdown.hpp`; `webhooks` never includes `email` (shared
    curl bootstrap lives in `platform/utils/CurlInit.hpp`). `app/Api.hpp` is included

@@ -22,6 +22,8 @@ struct Feature {
     void (*initialize)() = nullptr;
     /// Adds the job types the worker runs for this feature.
     void (*register_jobs)(Jobs::Dispatcher&) = nullptr;
+    /// Adds periodic tasks. Server only: the worker runs no Tasks.
+    void (*schedule)() = nullptr;
 };
 
 }  // namespace Platform
