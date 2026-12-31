@@ -12,6 +12,7 @@ import {
 } from '@/platform/components/ui/card';
 import { useApiMutation } from '@/platform/hooks/useApiMutation';
 import { api } from '@/platform/lib/api/client';
+import { billingKeys } from '@/modules/billing/lib/queryKeys';
 
 interface StatusView {
   icon: ReactNode;
@@ -42,8 +43,11 @@ export function BillingReturnPage() {
   const [params] = useSearchParams();
   const token = params.get('token');
 
-  const capture = useApiMutation((orderId: string) =>
-    api.postJson('/api/v1/billing/capture', { body: { order_id: orderId } }),
+  // The header balance was fetched when PayPal redirected here, before the
+  // capture credited it.
+  const capture = useApiMutation(
+    (orderId: string) => api.postJson('/api/v1/billing/capture', { body: { order_id: orderId } }),
+    { invalidate: [billingKeys.wallet()] },
   );
 
   const fired = useRef(false);
