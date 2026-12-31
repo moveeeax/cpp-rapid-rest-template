@@ -1,0 +1,1 @@
+Every page logged a `SyntaxError` in the browser console when `traceUi` was not set: `/trace-ui.js` did not exist, so the SPA fallback answered with `index.html`. The image now ships an empty `trace-ui.js`.
