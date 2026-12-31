@@ -49,7 +49,8 @@ export function AdjustDialog({
         body: { delta_credits: vars.delta_credits, note: vars.note, notify: vars.notify },
       }),
     {
-      invalidate: [billingKeys.admin.payments()],
+      // The wallet too: an admin can adjust their own.
+      invalidate: [billingKeys.admin.payments(), billingKeys.wallet()],
       onSuccess: (res) => {
         const suffix = notify ? ' — user notified' : '';
         toast.success(
