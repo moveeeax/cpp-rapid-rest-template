@@ -3,6 +3,7 @@
  * @brief Which switched-off feature owns a path.
  */
 
+#include <string>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -12,6 +13,7 @@
 namespace {
 
 using Api::middleware::disabled_feature;
+using Api::middleware::disabled_features;
 
 const std::vector<Platform::Feature> kFeatures = {
     {.name = "plain", .routes = "/api/v1/plain"},
@@ -32,6 +34,10 @@ TEST(FeatureSwitchTest, LeavesEverythingElseAlone) {
     EXPECT_EQ(disabled_feature(kFeatures, "/api/v1/on"), nullptr);
     EXPECT_EQ(disabled_feature(kFeatures, "/api/v1/plain"), nullptr);
     EXPECT_EQ(disabled_feature(kFeatures, "/api/v1/offside"), nullptr);
+}
+
+TEST(FeatureSwitchTest, NamesTheSwitchedOffFeatures) {
+    EXPECT_EQ(disabled_features(kFeatures), std::vector<std::string>{"off"});
 }
 
 }  // namespace

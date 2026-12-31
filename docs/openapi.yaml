@@ -52,6 +52,17 @@ components:
         pattern: '^00-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$'
 
   schemas:
+    FeaturesResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: object
+          required: [disabled]
+          properties:
+            disabled:
+              type: array
+              items: { type: string }
     # Mirrors ErrorResponse::make in src/platform/utils/ErrorResponse.cpp — every
     # error body carries `error` AND the numeric `status` (message/extras
     # optional). The schema used to omit `status`; the e2e schema validation
@@ -595,6 +606,19 @@ paths:
                         method: { type: string }
                         path: { type: string }
                         description: { type: string }
+  /api/v1/features:
+    get:
+      summary: Modules that are switched off
+      description: Public. A client hides the pages of the modules named here.
+      tags: [health]
+      security: []
+      responses:
+        '200':
+          description: Names of the switched-off modules
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FeaturesResponse'
   /healthz:
     get:
       summary: Liveness probe

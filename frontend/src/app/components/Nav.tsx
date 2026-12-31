@@ -8,10 +8,12 @@ import { useLogout } from '@/core/auth/hooks/useAuthMutations';
 import { useMe } from '@/core/users/hooks/useMe';
 import { cn } from '@/platform/lib/utils';
 import { userCan } from '@/core/users/lib/permissions';
-import { routes, guardPermission, type RouteEntry } from '@/app/routes/manifest';
-import { modules } from '@/app/modules';
+import { useAppRoutes, guardPermission, type RouteEntry } from '@/app/routes/manifest';
+import { useModules } from '@/platform/lib/module';
 
 export function Nav() {
+  const routes = useAppRoutes();
+  const modules = useModules();
   const me = useMe();
   const user = me.data ?? null;
   const logout = useLogout();

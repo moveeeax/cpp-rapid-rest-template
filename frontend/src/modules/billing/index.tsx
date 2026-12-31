@@ -10,6 +10,7 @@ import { BillingReturnPage } from '@/modules/billing/pages/BillingReturn';
 import { AdminBillingPage } from '@/modules/billing/pages/lazy';
 
 export const billing: FrontModule = {
+  name: 'billing',
   routes: [
     // No nav label: WalletLink is the entry point. /return and /cancel are
     // PayPal's redirect targets (billing.paypal.*_url, docs/CONFIG.md).

@@ -52,6 +52,8 @@ TypeScript export. `remove-module` relies on that.
 8. `frontend/src/modules/<name>/index.tsx` with `export const <name>`. In
    `frontend/src/app/modules.ts` add
    `import { <name> } from '@/modules/<name>';` and the entry in `modules`.
+   Set `name` to the backend feature's name: `GET /api/v1/features` lists the
+   switched-off ones, and the frontend hides their routes, links and cards.
 9. Tests in `tests/modules/<name>/`. CMake picks them up by folder.
 10. Add `<name>` to the matrix of the `module-removal` job in
     `.github/workflows/ci.yml`.

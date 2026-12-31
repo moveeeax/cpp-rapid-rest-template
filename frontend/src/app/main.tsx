@@ -6,7 +6,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import App from './App';
 import { ErrorBoundary } from '@/platform/components/ErrorBoundary';
 import { ToastProvider } from '@/platform/components/ui/toaster';
-import { ModulesContext } from '@/platform/lib/module';
+import { ModulesProvider } from './ModulesProvider';
 import { modules } from './modules';
 import './index.css';
 
@@ -26,9 +26,9 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
       <QueryClientProvider client={queryClient}>
         <ToastProvider>
           <BrowserRouter>
-            <ModulesContext.Provider value={modules}>
+            <ModulesProvider modules={modules}>
               <App />
-            </ModulesContext.Provider>
+            </ModulesProvider>
           </BrowserRouter>
         </ToastProvider>
       </QueryClientProvider>

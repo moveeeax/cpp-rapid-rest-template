@@ -5,7 +5,7 @@ import { Layout } from '@/app/components/Layout';
 import { ProtectedRoute } from '@/core/users/components/ProtectedRoute';
 import { NotFoundPage } from '@/app/pages/NotFound';
 import { Permission } from '@/core/users/lib/permissions';
-import { routes, type RouteEntry, type RouteGuard } from '@/app/routes/manifest';
+import { useAppRoutes, type RouteEntry, type RouteGuard } from '@/app/routes/manifest';
 
 /**
  * Guard groups expressed as layout routes: the wrapper renders once and
@@ -46,10 +46,6 @@ function RequireAdmin() {
   );
 }
 
-function routesFor(guard: RouteGuard): RouteEntry[] {
-  return routes.filter((r) => r.guard === guard);
-}
-
 function renderRoute(r: RouteEntry) {
   return (
     <Route
@@ -69,6 +65,9 @@ function renderRoute(r: RouteEntry) {
 }
 
 export default function App() {
+  const routes = useAppRoutes();
+  const routesFor = (guard: RouteGuard): RouteEntry[] => routes.filter((r) => r.guard === guard);
+
   return (
     <Routes>
       <Route element={<Layout />}>
