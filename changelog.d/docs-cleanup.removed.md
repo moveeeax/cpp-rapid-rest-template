@@ -1,0 +1,1 @@
+`docs/adr/`, `docs/superpowers/` and `docs/PATTERNS-FROM-FLASK-BASE.md`. The layer rules and the API versioning rule are now in `docs/CONVENTIONS.md`. Also removed: `docs/Doxyfile` and `make clean-docs` (no target built those docs).

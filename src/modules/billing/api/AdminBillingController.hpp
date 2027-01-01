@@ -10,7 +10,7 @@
  *          mirroring AdminController's user/role CRUD exactly.
  *
  * Declarations only — the handler bodies live in AdminBillingController.cpp
- * (compiled once into app_core; ADR 0003 as amended 2026-08-22). The route
+ * (compiled once into app_core). The route
  * macros (ADD_METHOD_TO) must stay in this header: Drogon's METHOD_LIST
  * registration is part of the class definition, and
  * The routes gate (scripts/gates) greps the *Controller.hpp headers for them.

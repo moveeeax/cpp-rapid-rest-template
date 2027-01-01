@@ -6,8 +6,8 @@
  *
  * Non-template bodies (URL/sentinel parsing, client construction, the
  * CacheManager wrappers and the global-instance lifecycle incl. the test
- * seam) live in Cache.cpp (compiled once into app_core; ADR 0003 as amended
- * 2026-08-22). The guarded_ member template and the cached<T> read-through
+ * seam) live in Cache.cpp (compiled once into app_core). The guarded_ member
+ * template and the cached<T> read-through
  * helper are templates and stay here — the spdlog / redis++ /
  * nlohmann-json includes are load-bearing for their bodies.
  */

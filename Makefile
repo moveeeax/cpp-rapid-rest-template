@@ -43,7 +43,7 @@ ENV     := --env-file docker/.env
         ci-local helm-lint \
         image push \
         fmt lint-format lint-format-fix lint tidy lint-openapi \
-        clean clean-logs clean-docs clean-build dist-clean \
+        clean clean-logs clean-build dist-clean \
         help
 
 # ── Startup targets ──────────────────────────────────────────────
@@ -544,10 +544,7 @@ clean-logs:        ## Truncate the logs/ directory (keeps .gitkeep)
 	@find logs -mindepth 1 -not -name '.gitkeep' -delete 2>/dev/null || true
 	@echo "==> logs/ cleared"
 
-clean-docs:        ## Remove generated Doxygen output (docs/html, docs/latex, docs/xml)
-	rm -rf docs/html docs/latex docs/xml
-
-clean: clean-build clean-logs clean-docs  ## Remove build/, logs (except .gitkeep), and Doxygen output
+clean: clean-build clean-logs  ## Remove build/ and logs (except .gitkeep)
 
 dist-clean: clean  ## clean + drop vcpkg_installed and coverage report
 	rm -rf vcpkg_installed coverage

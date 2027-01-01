@@ -17,8 +17,6 @@ out/
 .gitattributes
 
 # Documentation
-docs/html/
-docs/latex/
 README.md
 LICENSE
 CONTRIBUTING.md

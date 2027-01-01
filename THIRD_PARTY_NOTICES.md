@@ -61,8 +61,7 @@ append its contents here.
 
 The account / authentication / RBAC / admin surface is a C++ port of patterns
 from **[hack4impact/flask-base](https://github.com/hack4impact/flask-base)**,
-which is MIT-licensed. See [`docs/PATTERNS-FROM-FLASK-BASE.md`](docs/PATTERNS-FROM-FLASK-BASE.md)
-for what was lifted, changed, and not lifted.
+which is MIT-licensed.
 
 ```
 The MIT License (MIT)

@@ -2,8 +2,7 @@
  * @file Billing.hpp
  * @brief Billing module.
  * @details Module code lives under this namespace (declarations in .hpp,
- *          bodies in paired .cpp compiled into app_core — ADR 0003 as
- *          amended 2026-08-22):
+ *          bodies in paired .cpp compiled into app_core — ):
  *          - src/modules/billing/data/Wallet.hpp — the credit ledger's ONLY writer
  *            (credit_capture / refund_capture / adjust / balance_of / history);
  *          - src/modules/billing/paypal/PayPalClient.hpp — provider client + the module's

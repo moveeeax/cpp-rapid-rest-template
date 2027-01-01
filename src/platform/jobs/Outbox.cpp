@@ -1,8 +1,8 @@
 /**
  * @file Outbox.cpp
- * @brief Body for src/platform/jobs/Outbox.hpp — compiled once into app_core (ADR 0003
- *        as amended 2026-08-22). The only jobs TU that includes the Database
- *        layer (edge declared in docs/adr/0008-feature-layout.md).
+ * @brief Body for src/platform/jobs/Outbox.hpp — compiled once into app_core).
+ * The only jobs TU that includes the Database
+ *        layer (edge declared in docs/CONVENTIONS.md).
  */
 
 #include "platform/jobs/Outbox.hpp"

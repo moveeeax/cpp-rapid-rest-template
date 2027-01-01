@@ -11,7 +11,7 @@
  *          any controller via Security::.
  *
  * Declarations only for the non-template bodies — they live in Auth.cpp
- * (compiled once into app_core; ADR 0003 as amended 2026-08-22). The enums,
+ * (compiled once into app_core). The enums,
  * structs and constants below stay here.
  */
 

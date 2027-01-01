@@ -80,7 +80,7 @@ Fragments are folded into `[Unreleased]` (and deleted) at release time by
 ## Code style
 
 - C++20. Templates and small leaf code in `.hpp`, other bodies in a paired
-  `.cpp` under `src/`. Layer rules: `docs/adr/0008-feature-layout.md`;
+  `.cpp` under `src/`. Layer rules: `docs/CONVENTIONS.md`;
   adding or removing a feature: `docs/MODULES.md`.
 - `clang-format` (`.clang-format` in repo) is enforced by CI — run locally
   before pushing.

@@ -10,7 +10,7 @@
  *          fail_open=false (rejects with 503 instead).
  *
  * Declarations only for the non-template bodies — they live in RateLimit.cpp
- * (compiled once into app_core; ADR 0003 as amended 2026-08-22). The
+ * (compiled once into app_core). The
  * Config/Decision structs and the Limiter class shape stay here.
  */
 

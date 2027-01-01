@@ -102,7 +102,7 @@ def routes(root):
     declared = _declared(root)
     unversioned = sorted({p for _, p in declared if p.startswith("/api/") and not re.match(r"/api/v[0-9]+/", p)})
     if unversioned:
-        raise GateError("UNVERSIONED API route(s) — must be /api/v<N>/... (see docs/adr/0006-api-versioning.md):\n"
+        raise GateError("UNVERSIONED API route(s) — must be /api/v<N>/... (see docs/CONVENTIONS.md):\n"
                         + indented(unversioned))
     open_while_off = _switched_routes(root)
     if open_while_off:
@@ -158,7 +158,7 @@ def _allowed(source, target):
 
 
 def module_deps(root):
-    """Includes follow the layer rules of ADR 0008 and form no directory cycle."""
+    """Includes follow the layer rules and form no directory cycle."""
     require(root, "src")
     src = root / "src"
     problems, edges, seen = [], {}, 0
@@ -193,4 +193,4 @@ def module_deps(root):
         problems.append("ERROR: include cycle between directories:\n" + indented(error.args[1]))
     if problems:
         raise GateError("\n".join(problems))
-    return "✓ layers OK: %d project include(s) follow docs/adr/0008-feature-layout.md" % seen
+    return "✓ layers OK: %d project include(s) follow docs/CONVENTIONS.md" % seen

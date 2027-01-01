@@ -168,17 +168,41 @@ storage interface, repositories are tested
 integration-style against real Postgres), and a schema-driven form generator.
 Keep handlers readable and the flow visible in one file.
 
+## Layers
+
+`src/` has four roots; `frontend/src/` repeats them. The `module-deps` gate
+enforces the includes.
+
+| From | May include |
+|---|---|
+| `app` | anything (only `app/Api.hpp` and `app/Features.cpp` may include a module) |
+| `modules/<name>` | `platform`, `core/users`, itself |
+| `core/<name>` | `platform`, `core/users`, itself |
+| `core/users` | `platform`, itself |
+| `platform` | `platform` |
+
+No include cycle between directories outside `app/`; `platform/utils` includes
+only itself.
+
+## API versioning
+
+Business routes are literal `/api/v1/...` strings (no shared prefix macro: the
+route gates read the literals). Probe routes (`/healthz`, `/ready`, `/health`,
+`/metrics`) stay unversioned. Within a major version the API only grows: add
+fields, endpoints and optional parameters; never remove, rename, retype or
+tighten. Breaking routes go to `/api/v2` beside v1.
+
 ## Gotchas — hard-won rules
 
 These don't fall out of reading the code; they were learned the hard way.
 
-1. **Where code goes (ADR 0003, amended 2026-08-22).** Templates and small leaf code stay in `.hpp`; other bodies go into a paired `.cpp`, compiled once into the `app_core` library. CMake globs `src/*.cpp` recursively, so a new file needs no CMake edit. Route macros (`ADD_METHOD_TO`) stay in the controller `.hpp`: the route gates read only headers.
+1. **Where code goes.** Templates and small leaf code stay in `.hpp`; other bodies go into a paired `.cpp`, compiled once into the `app_core` library. CMake globs `src/*.cpp` recursively, so a new file needs no CMake edit. Route macros (`ADD_METHOD_TO`) stay in the controller `.hpp`: the route gates read only headers.
 2. **The controllers are the route list.** `openapi-drift` fails CI when a route and the spec disagree. Controllers include `platform/http/Guards.hpp` + `platform/http/RequestUtils.hpp` but NOT `app/Api.hpp` (cycle).
 3. **JSON: nlohmann::json only, never jsoncpp.** Drogon uses jsoncpp internally, but project code is all nlohmann. Parse with `json::parse(req->body())`, respond with `data.dump()` + `CT_APPLICATION_JSON`. **Never call `req->getJsonObject()`.**
 4. **`AUTH_MODE=none` by default** — every endpoint public. On any mutating endpoint add a guard from `platform/http/Guards.hpp` (`API_REQUIRE_ADMIN` / `API_REQUIRE_PRINCIPAL`) or `Security::Auth::require_role(...)`, or document why it's public.
 5. **`Core::initialize()` has a strict init order:** Config → Observability → Database → Migrations → Cache → Storage → Messaging → Tasks → Security → Jobs → Mailer, then each feature's `initialize`; shutdown is the reverse. Don't reorder (Cache uses Observability metrics; Database depends on Config).
 6. **`req->attributes()->get<T>(key)` on a miss returns a default-constructed `T`** (older Drogon threw `std::out_of_range` — both exist). Never rely on the throw: `find(key)` first, then `get<T>` — see `Security::Auth::principal_of`. An empty principal reaching SQL as a uuid has crashed a handler before.
-7. **Every Redis call is fail-open** — except counters. `CacheManager` methods swallow `sw::redis::Error` (via the private `guarded_` wrapper) and log a warn; but `incr`/`decr` log and RETHROW (a counter silently stuck at a default would corrupt rate accounting). Wrap direct `get_client()` calls in try/catch. See `docs/adr/`.
+7. **Every Redis call is fail-open** — except counters. `CacheManager` methods swallow `sw::redis::Error` (via the private `guarded_` wrapper) and log a warn; but `incr`/`decr` log and RETHROW (a counter silently stuck at a default would corrupt rate accounting). Wrap direct `get_client()` calls in try/catch.
 8. **Drogon's log level is hardcoded in `app/main.cpp` (`Logger::kInfo`).** `LOG_LEVEL` only affects spdlog. For Drogon debug, edit `setLogLevel` in `app/main.cpp`.
 9. **`callback(...)` exactly once on every path** — including exceptions and early returns — or the client hangs until timeout.
 10. **Tests don't call controller methods directly with a fake `req`** — use `tests/test_helpers.hpp` (`make_request(...)`).
@@ -224,4 +248,4 @@ These don't fall out of reading the code; they were learned the hard way.
 | Worked CRUD example | `docs/EXAMPLES.md` |
 | Must-not-lose event dispatch (outbox vs after-response) | `src/platform/jobs/Outbox.hpp` (doc comment is the decision guide; gotcha 20 above has the worked example) |
 | Money / ledger / payment-provider reference | `src/modules/billing/data/Wallet.hpp` (billing module: append-only ledger, idempotent capture/refund/spend — spend is reference-keyed via migration 009's partial unique index, no HTTP endpoint (charging is fork domain), integer-only money; best-effort emails in `src/modules/billing/emails/BillingEmails.hpp`) |
-| ADRs / architecture decisions | `docs/adr/` |
+| Layer rules and API versioning | [Layers](#layers), [API versioning](#api-versioning) |

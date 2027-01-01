@@ -5,7 +5,7 @@
  * `--dump-config` resolves ${VAR} placeholders in place, so the raw tree
  * holds the real DB/Redis/SMTP/S3/JWT secrets — dumping it verbatim turns a
  * debugging aid into a credential printer (found live downstream:
- * tarassov.me round-3 L8). Header-only per ADR 0003 so the masking is unit
+ * tarassov.me round-3 L8). Header-only so the masking is unit
  * -testable without linking the binary entry point.
  */
 

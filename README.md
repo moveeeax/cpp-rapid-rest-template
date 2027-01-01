@@ -13,25 +13,11 @@ and start writing endpoints instead of reinventing auth, rate limiting, tracing,
 ![Docker](https://img.shields.io/badge/Docker-Compose-2496ED.svg)
 ![License](https://img.shields.io/badge/License-MIT-yellow.svg)
 
-**Status:** stable template (v1.x) — the structure and APIs are settled and meant
-to be forked as a base for real services; breaking changes follow SemVer. Issues
-and PRs welcome (see [CONTRIBUTING.md](CONTRIBUTING.md)).
-
-## Live demo
-
-A throwaway public demo runs at **[app.demo.tarassov.me](https://app.demo.tarassov.me)** —
-register your own account, or sign in as **`admin@demo.tarassov.me`** /
-**`DemoAdmin-2026`** to explore the admin, RBAC, audit and content (posts +
-uploads) features. Outgoing mail lands in a public
-[Mailpit inbox](https://mail.demo.tarassov.me); requests are traced to the
-cluster's Tempo and deep-linked from the admin UI into Grafana Explore. It
-holds no real data and is reset periodically. Stood up with
-[`helm/cpp-env/values-demo.yaml`](helm/cpp-env/values-demo.yaml) on shared cluster infra (Postgres + Redis
-from a common namespace, isolated by role/database and `REDIS_DB`).
+**Status:** 2.0.0 release candidate. The template is meant to be forked as a
+base for real services; breaking changes follow SemVer. Issues and PRs welcome (see [CONTRIBUTING.md](CONTRIBUTING.md)).
 
 ## Contents
 
-- [Live demo](#live-demo)
 - [Why this template](#why-this-template)
 - [What's in the box](#whats-in-the-box)
 - [Quick start](#quick-start)
@@ -61,6 +47,15 @@ the value here is the integration glue, and that glue assumes containers.
 
 ## What's in the box
 
+**Layout and modules**
+- Four roots: `platform` (technical code), `core` (users, auth, account, admin),
+  `modules` (optional features) and `app` (composition). A gate enforces which
+  may include which.
+- Two modules ship, both off by default: `content` (posts, uploads, sitemap;
+  `CONTENT_ENABLED`) and `billing` (wallet, PayPal top-ups; `BILLING_ENABLED`).
+  A switched-off module answers 404 and the SPA hides its pages. A module you do
+  not need is removed with `python3 scripts/gates remove-module <name>`.
+
 **HTTP layer**
 - Drogon async HTTP server, multi-threaded event loops.
 - Unified JSON error body (`{error, status, message, ...extras}`) across every
@@ -74,7 +69,8 @@ the value here is the integration glue, and that glue assumes containers.
 
 **Security**
 - JWT (HS256) auth with `exp`/`nbf`/`iss`/`aud` validation and RBAC
-  (`Security::Auth::require_role`). Static Bearer mode for dev; `none` by default.
+  (permission bitmask). Static Bearer mode for dev; `none` by default.
+- Per-user API keys (`X-API-Key`), managed under `/api/v1/account/api-keys`.
 - Redis-backed **sliding-window** rate limiter (atomic Lua, immune to the
   2x fixed-window boundary burst) with per-IP / per-user scope,
   `X-RateLimit-*` headers, fail-open / fail-closed choice.
@@ -88,6 +84,8 @@ the value here is the integration glue, and that glue assumes containers.
   `Database::execute_read/write` with pqxx / redis transient-error classifiers.
 - Dead-letter queue for jobs (`jobs:dlq:<type>`), with `/api/v1/jobs/dlq` and
   `/api/v1/jobs/dlq/{id}/requeue` endpoints, and a `jobs_dlq_depth` Prometheus gauge.
+- Transactional outbox for events that must not be lost, and HMAC-signed
+  outbound webhooks delivered through the job queue.
 - Graceful shutdown: SIGTERM flips `/ready` to 503, then Drogon drains after a
   configurable pre-stop delay. Worker version finishes the in-flight job before exiting.
 
@@ -157,7 +155,7 @@ the value here is the integration glue, and that glue assumes containers.
   / Profile / Change Password / Change Email / Reset Password / Admin
   Dashboard / Users / User detail / Invite / Roles (CRUD), plus admin
   Jobs (paginated list + DLQ requeue) and Audit-log browsers beyond flask-base.
-- Billing UI for the wallet/PayPal module: user wallet page (packages,
+- Billing UI when the module is on: user wallet page (packages,
   custom top-up, ledger history) + PayPal return/cancel pages, and admin
   billing (packages CRUD, rate/bounds settings, payments list, manual
   wallet adjustments). No charting dependency — the metrics dashboard is a
@@ -171,22 +169,7 @@ the value here is the integration glue, and that glue assumes containers.
 - [`docs/openapi.yaml`](docs/openapi.yaml) — OpenAPI 3.1 for every registered route.
 - [`docs/CONFIG.md`](docs/CONFIG.md) — one table with every env var, JSON key,
   and default.
-- [`docs/PATTERNS-FROM-FLASK-BASE.md`](docs/PATTERNS-FROM-FLASK-BASE.md) —
-  what we lift from flask-base and what we change.
-- [`docs/adr/0005-spa-split.md`](docs/adr/0005-spa-split.md) — why the
-  frontend lives in its own project.
-
-<!-- TODO(owner): screenshots — drop PNGs into docs/screenshots/, then
-     uncomment this whole block (incl. the heading) and add it to Contents.
-     Suggested set: SPA login, admin/users, Grafana dashboard, Jaeger trace.
-
-## Screenshots
-
-<p align="center">
-  <img src="docs/screenshots/admin-users.png" width="49%" alt="Admin users">
-  <img src="docs/screenshots/grafana.png" width="49%" alt="Grafana dashboard">
-</p>
--->
+- [`docs/INDEX.md`](docs/INDEX.md) — the map of all documentation.
 
 ## Quick start
 
@@ -272,8 +255,8 @@ While you work:
   `make test` rebuilds the test image and runs the full suite;
   `make test-rerun` re-runs the previous binaries without rebuilding (flake
   triage only, code edits do not reach it).
-- `docker compose exec app ./cpp_api_template --verify-migrations` exits
-  non-zero if a migration is pending.
+- `docker compose -f docker/docker-compose.yml exec app ./cpp_api_template
+  --verify-migrations` exits non-zero if a migration is pending.
 
 ### Run the full tests
 
@@ -302,38 +285,37 @@ All profiles share the same `make down` / `make down-v`.
 
 ## Authentication
 
-Default is `none` — every endpoint is public. Flip one env var:
+`AUTH_MODE` is `none` by default: every endpoint is public.
+
+**JWT** is the full mode: users, cookie sessions, permissions and API keys.
+`JWT_SECRET` must be at least 32 characters.
 
 ```bash
-# Static bearer token (simplest)
-docker compose run --rm --service-ports \
-    -e AUTH_MODE=bearer -e AUTH_BEARER_TOKEN=dev-secret-123 app
+export JWT_SECRET=$(openssl rand -hex 32)
+AUTH_MODE=jwt AUTH_COOKIES_ENABLED=true AUTH_COOKIE_SECURE=false \
+AUTH_COOKIE_ACCESS=access AUTH_COOKIE_REFRESH=refresh JOBS_ENABLED=true make up
 
-curl -H 'Authorization: Bearer dev-secret-123' http://localhost:8080/api/v1/jobs
+docker compose -f docker/docker-compose.yml exec app \
+    ./cpp_api_template --create-admin admin@local password
+
+# log in, keep the session cookies, call an admin route
+curl -c cookies.txt -H 'Content-Type: application/json' \
+     -d '{"email":"admin@local","password":"password"}' \
+     http://localhost:8080/api/v1/auth/login
+curl -b cookies.txt http://localhost:8080/api/v1/jobs
 ```
 
-Or JWT HS256:
+The `__Host-` cookie names used by default need HTTPS, hence the overrides above.
 
-```bash
-docker compose run --rm --service-ports \
-    -e AUTH_MODE=jwt \
-    -e JWT_SECRET=change-me \
-    -e JWT_ISSUER=my-issuer \
-    -e JWT_AUDIENCE=my-api app
+**Static bearer token** (`AUTH_MODE=bearer`, `AUTH_BEARER_TOKEN`) only closes the
+non-public routes behind one shared secret. The token carries no user and no
+permissions, so admin and per-user routes still reject it.
 
-# TOKEN: sign an HS256 JWT with that secret, issuer and audience, plus `sub`,
-# `exp` and `perms` (255 is an administrator).
-curl -H "Authorization: Bearer $TOKEN" http://localhost:8080/api/v1/jobs
-```
-
-Protected endpoints that require a specific role:
+Handlers guard themselves with the macros from `src/platform/http/Guards.hpp`:
 
 ```cpp
-void deleteAccount(const HttpRequestPtr& req, ...) {
-    if (auto err = Security::Auth::require_role(req, "admin")) {
-        callback(err);  // 403 {error: "forbidden", required_role: "admin"}
-        return;
-    }
+void JobsController::listJobs(const HttpRequestPtr& req, ...) {
+    API_REQUIRE_ADMIN(req, callback);  // 403 without the admin permission
     // ...
 }
 ```
@@ -369,6 +351,9 @@ Run the binary with any of these to bypass the server loop:
 | `--dump-config` | Resolve config (JSON + env overrides) and print as JSON. No subsystems. |
 | `--verify-migrations` | Connect to the DB and list migrations not yet applied. Exits 1 if any are pending — handy as a CI gate. |
 | `--run-migrations` | Apply all pending migrations and exit. Same effect as `RUN_MIGRATIONS_ONLY=1` env, surfaced as a flag for native dev / `make migrate-local`. |
+| `--setup-dev` | Apply migrations and seed the roles. |
+| `--create-admin EMAIL [PASS]` | Create an administrator. Without `PASS` the password is `password`. |
+| `--seed-fake [N]` | Insert N fake users (default 10) for dev/demo. |
 | `--help` / `-h` | Show usage. |
 
 The positional arg (if present, before flags) is the config path, same as the
@@ -448,10 +433,11 @@ The [SECURITY.md](SECURITY.md) hardening checklist walks through every one.
 ## Repo layout
 
 ```
-src/                 four roots, rules in docs/adr/0008-feature-layout.md
+src/                 four roots, rules in docs/CONVENTIONS.md
   platform/          technical code, knows no user and no feature
     http/              middleware, guards, request helpers, validation
     db/ cache/         Postgres pool and migrations; Redis
+    module/            what a feature declares
     jobs/ messaging/ tasks/ webhooks/
     mail/ storage/ security/ observability/ config/ utils/ lifecycle/
   core/              what the template cannot run without
@@ -471,7 +457,7 @@ tests/
 docker/          Dockerfile + docker-compose.yml + env presets
 helm/            Helm charts (cpp-api, cpp-worker, cpp-frontend + cpp-env umbrella), values documented
 scripts/         gates/: CI gates and the release, in Python
-docs/            openapi.yaml, MODULES.md, CONFIG.md, INDEX.md, adr/, Doxyfile
+docs/            openapi.yaml, MODULES.md, CONFIG.md, INDEX.md
 ```
 
 ## Dev workflow
@@ -499,7 +485,7 @@ docs/            openapi.yaml, MODULES.md, CONFIG.md, INDEX.md, adr/, Doxyfile
 | `make logs` / `make logs-pretty` / `make logs-worker` | Tail logs (json-pretty via jq, worker variant) |
 | `make tail-trace TID=<id>` | Filter app logs by a specific trace id |
 | `make fmt` / `make lint` / `make tidy` / `make lint-openapi` | clang-format / format-check / clang-tidy / spectral |
-| `make clean` / `make dist-clean` | Wipe build/, logs, Doxygen output (+vcpkg_installed for dist-clean) |
+| `make clean` / `make dist-clean` | Wipe build/ and logs (+vcpkg_installed and coverage for dist-clean) |
 | `make down` / `make down-v` | Stop everything (and wipe volumes with `down-v`) |
 
 `make help` prints this table at any time.
