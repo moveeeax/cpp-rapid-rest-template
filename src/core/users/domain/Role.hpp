@@ -23,8 +23,7 @@ namespace Domain {
  * @brief Permission bits. Combine with bitwise OR.
  *
  * Style note: lower-case k-prefixed constants follow the rest of the
- * codebase (see kPrincipalAttr in platform/security/Auth.hpp). The flask-base
- * original uses UPPER_CASE; we map them in PATTERNS-FROM-FLASK-BASE.md.
+ * codebase (see kPrincipalAttr in platform/security/Auth.hpp).
  */
 namespace Permission {
 inline constexpr std::uint32_t kNone = 0x00;

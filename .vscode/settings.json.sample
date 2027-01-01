@@ -12,13 +12,11 @@
   "files.exclude": {
     "build/**": true,
     "vcpkg_installed/**": true,
-    "docs/html/**": true,
     "logs/**": true
   },
   "search.exclude": {
     "build/**": true,
     "vcpkg_installed/**": true,
-    "docs/html/**": true,
     "logs/**": true
   },
   "cmake.buildDirectory": "${workspaceFolder}/build/dev",

@@ -42,11 +42,6 @@ coverage/
 # Local dev artefacts
 compile_commands.json
 
-# Documentation
-docs/html/
-docs/latex/
-docs/xml/
-
 # vcpkg
 vcpkg/
 vcpkg_installed/

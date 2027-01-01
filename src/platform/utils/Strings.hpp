@@ -3,7 +3,7 @@
  * @brief Small string helpers used in multiple modules.
  *
  * Declarations only — the bodies live in Strings.cpp (compiled once into
- * app_core; ADR 0003 as amended 2026-08-22). The kDefault*Csv path constants
+ * app_core). The kDefault*Csv path constants
  * stay inline constexpr here: they are read directly by Auth / RateLimit /
  * BillingController and the tests, not just by the bodies below.
  */

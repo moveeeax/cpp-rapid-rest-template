@@ -13,8 +13,7 @@
  * api_keys controller. This layer is just durable get/put/remove.
  *
  * Non-template bodies (both backends, the SigV4 signing, the global-instance
- * lifecycle) live in Storage.cpp (compiled once into app_core; ADR 0003 as
- * amended 2026-08-22).
+ * lifecycle) live in Storage.cpp (compiled once into app_core).
  */
 
 #pragma once

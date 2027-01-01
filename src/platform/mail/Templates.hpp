@@ -3,7 +3,7 @@
  * @brief Render email templates from disk via inja.
  *
  * Declarations only — the bodies live in Templates.cpp (compiled once
- * into app_core; ADR 0003 as amended 2026-08-22). That's also where the
+ * into app_core). That's also where the
  * <inja/inja.hpp> include lives now, keeping inja out of every
  * consumer's include graph.
  *

@@ -12,6 +12,4 @@
 # Re-exclude heavy / generated bits inside the kept dirs.
 frontend/node_modules
 frontend/dist
-docs/html
-docs/latex
 **/.DS_Store

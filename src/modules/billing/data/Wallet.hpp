@@ -8,7 +8,7 @@
  *        instead of touching the ledger tables directly.
  *
  * Declarations only — the bodies live in Wallet.cpp (compiled once into
- * app_core; ADR 0003 as amended 2026-08-22).
+ * app_core).
  *
  * Money invariants enforced here (see migrations/007_billing.sql):
  *   - every amount is a BIGINT (cents / credits) — no floating point;

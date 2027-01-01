@@ -36,10 +36,10 @@ There are no code generators. Adding or removing a feature: follow
    `docs/openapi.yaml`; after editing the spec run
    `python3 scripts/gates openapi-json` and commit both, or the e2e test
    `OpenApiSpec.GenJsonIsFreshAndLoadable` fails on the stale hash stamp.
-2. **API versioning (ADR 0006):** business routes live under `/api/v1`;
+2. **API versioning:** business routes live under `/api/v1`;
    Probe routes (`/healthz`,
    `/ready`, `/health`, `/metrics`) stay unversioned.
-3. **Source files (ADR 0003, amended 2026-08-22):** templates and small leaf
+3. **Source files:** templates and small leaf
    code stay in `.hpp`; other bodies go into a paired `.cpp` compiled once into
    the `app_core` STATIC library (CMake globs `src/*.cpp` recursively, no CMake
    edit needed). Route macros (`ADD_METHOD_TO`) stay in the controller `.hpp`:
@@ -62,7 +62,7 @@ There are no code generators. Adding or removing a feature: follow
    non-empty credential Secret). In `.gitleaks.toml` the `[extend]
    useDefault` block is load-bearing — without it gitleaks v8 scans with
    zero rules; allowlist by VALUE regex, never by path.
-8. **Layers** (`module-deps` gate, `scripts/gates/source.py`, ADR 0008):
+8. **Layers** (`module-deps` gate, `scripts/gates/source.py`):
    `src/` holds only `app/`, `core/`, `modules/`, `platform/`, and project
    includes are written from `src/`. `app` may include anything, but only
    `app/Api.hpp` and `app/Features.cpp` may include a module.
